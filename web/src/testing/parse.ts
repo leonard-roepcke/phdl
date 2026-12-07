@@ -72,10 +72,6 @@ function parseStatement(text: string, line: number): TestStep[] | SourceMessage 
   return parseSets(text, line);
 }
 
-export function isTestFile(name: string): boolean {
-  return /\.test\.phdl$/i.test(name);
-}
-
 export function parseTests(source: string): TestSuite {
   const suite: TestSuite = { design: null, designLine: 1, tests: [], errors: [] };
   source.split('\n').forEach((raw, index) => {
@@ -91,13 +87,12 @@ export function parseTests(source: string): TestSuite {
     } else if (header) {
       suite.tests.push({ chip: header[1], title: header[2] ?? header[1], line, steps: [] });
     } else if (!current || !/^\s/.test(raw)) {
-      suite.errors.push(failure(line, `expected 'use "file.phdl"' or 'test Chip "name":'`));
+      suite.errors.push(failure(line, `start a test with 'test Chip "name":' and indent its lines`));
     } else {
       const parsed = parseStatement(text, line);
       if (Array.isArray(parsed)) current.steps.push(...parsed);
       else suite.errors.push(parsed);
     }
   });
-  if (suite.design === null) suite.errors.push(failure(1, 'name the design to test on its own line, e.g. use "adder.phdl"'));
   return suite;
 }

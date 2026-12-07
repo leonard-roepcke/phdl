@@ -18,7 +18,7 @@ export const DOC_SECTIONS: DocSection[] = [
     blocks: [
       { type: 'text', html: 'Blocks are indentation based, just like Python. The header lists inputs in parentheses and outputs after <code>-&gt;</code>. Everything is lowered to primitive gates, and <code>nand</code> is the one primitive you can build all others from.' },
       { type: 'code', runnable: true, code: 'chip Not(a) -> out:\n    out = nand(a, a)\n\nchip And(a, b) -> out:\n    out = Not(nand(a, b))' },
-      { type: 'text', html: 'Multiple outputs are written as a tuple. The <b>top chip</b> is the last chip in the file, or the one named by a <code># top: Name</code> comment.' },
+      { type: 'text', html: 'Multiple outputs are written as a tuple. The schematic simulates the <b>first chip</b> in the file. Pick another one with the chip picker in its top-left corner, by double-clicking a chip name in the editor, or with a <code># top: Name</code> comment.' },
       { type: 'code', runnable: true, code: 'chip FullAdder(a, b, cin) -> (sum, cout):\n    sum = a ^ b ^ cin\n    cout = (a & b) | (cin & (a ^ b))' },
     ],
   },
@@ -105,13 +105,14 @@ export const DOC_SECTIONS: DocSection[] = [
     title: 'Tests',
     lead: 'A test file sets inputs, advances the clock and asserts outputs of any chip in a design.',
     blocks: [
-      { type: 'text', html: 'Test files end in <code>.test.phdl</code>. Create one from the file menu with <b>New test file</b>; it is prefilled for the current design. The first line names the design file with <code>use</code>. Tests rerun as you type, or with <kbd>Ctrl</kbd> <kbd>Enter</kbd>. Failures show up on their line, and the schematic shows the state of the first failing test.' },
-      { type: 'code', code: 'use "starter.phdl"\n\ntest FullAdder "1 + 1 carries":\n    a = 1, b = 1, cin = 0\n    assert sum == 0, cout == 1\n\ntest Top "counter counts":\n    step 3\n    assert ticks == 3' },
+      { type: 'text', html: 'Every design has a test file next to it: open the <b>Tests</b> tab above the editor. It is prefilled for the current design the first time you open it. Press <b>Run tests</b> or <kbd>Ctrl</kbd> <kbd>Enter</kbd>; tests also rerun as you type. Failures show up on their line, and the schematic shows the state of the first failing test.' },
+      { type: 'code', code: 'test FullAdder "1 + 1 carries":\n    a = 1, b = 1, cin = 0\n    assert sum == 0, cout == 1\n\ntest Top "counter counts":\n    step 3\n    assert ticks == 3' },
       { type: 'table', rows: [
         ['test Chip "name":', 'start a test; each one begins from a fresh simulation of Chip'],
         ['a = 5, b = 0x3', 'set inputs (decimal, 0x, 0b, true/false)'],
         ['step · step N', 'advance the clock by 1 or N cycles'],
         ['reset', 'reset all registers'],
+        ['use "other.phdl"', 'test a different design file instead of the paired one'],
         ['assert out == 7 · assert out != 0', 'check an output; several separated by commas'],
       ] },
     ],
@@ -122,7 +123,9 @@ export const DOC_SECTIONS: DocSection[] = [
     lead: 'Keep your hands on the keyboard.',
     blocks: [
       { type: 'table', rows: [
-        ['Ctrl / ⌘ + Enter', 'compile now'],
+        ['Ctrl / ⌘ + Enter', 'compile the design, or run the tests on the Tests tab'],
+        ['Ctrl + J · Ctrl + K', 'next / previous pane (editor, schematic, waveform)'],
+        ['h j k l · + − · 0', 'pan, zoom and fit when the schematic has focus'],
         ['Space', 'step one clock cycle'],
         ['Shift + Space', 'step 10 cycles'],
         ['R', 'run / pause'],
@@ -131,6 +134,22 @@ export const DOC_SECTIONS: DocSection[] = [
         ['Backspace', 'go up one hierarchy level'],
         ['L', 'toggle this reference'],
         ['?', 'keyboard help'],
+      ] },
+    ],
+  },
+  {
+    id: 'vim',
+    title: 'Vim mode',
+    lead: 'Turn on Vim in the status bar for modal editing with LazyVim-style keys.',
+    blocks: [
+      { type: 'table', rows: [
+        ['Esc · i · v / V', 'normal, insert and visual mode; the mode shows next to the run button'],
+        [':w · :make', 'save · compile or run tests'],
+        ['H · L', 'switch to the design / test tab (also [b and ]b)'],
+        ['Ctrl + h j k l', 'move between editor, schematic and waveform'],
+        ['gd', 'simulate the chip under the cursor'],
+        ['Space Space · Space f f', 'open the file browser'],
+        ['Space c c', 'compile or run tests'],
       ] },
     ],
   },

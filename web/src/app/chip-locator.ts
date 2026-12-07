@@ -3,11 +3,10 @@ import type { CompileResult, SourceMessage } from '../engine/types';
 const TOP_DIRECTIVE = /^\s*#\s*top:\s*(\w+)/m;
 const CHIP_HEADER = /^\s*chip\s+(\w+)/gm;
 
-export function naturalTop(source: string): string | null {
+export function defaultChip(source: string): string | null {
   const directive = TOP_DIRECTIVE.exec(source);
   if (directive) return directive[1];
-  const headers = [...source.matchAll(CHIP_HEADER)];
-  return headers.at(-1)?.[1] ?? null;
+  return [...source.matchAll(CHIP_HEADER)][0]?.[1] ?? null;
 }
 
 export function definesChip(source: string, chipName: string): boolean {

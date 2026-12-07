@@ -10,6 +10,7 @@ export interface Statusbar {
   setProblems(errors: number, warnings: number): void;
   setOscillating(oscillating: boolean): void;
   setBenchBusy(busy: boolean): void;
+  setVim(enabled: boolean): void;
 }
 
 const STAT_FIELDS: [keyof CompileStats, string][] = [
@@ -20,16 +21,17 @@ const STAT_FIELDS: [keyof CompileStats, string][] = [
   ['instances', 'instances'],
 ];
 
-export function createStatusbar(onBench: () => void): Statusbar {
+export function createStatusbar(onBench: () => void, onToggleVim: () => void): Statusbar {
   const cursor = el('span', { class: 'sb-item', text: 'Ln 1, Col 1' });
   const stats = el('div', { class: 'sb-stats' });
   const problems = el('span', { class: 'sb-item sb-problems' });
   const oscillation = el('span', { class: 'sb-item sb-osc' }, [icon(ICONS.warn), el('span', { text: 'oscillating' })]);
   const benchButton = el('button', { class: 'sb-button', title: 'Measure raw simulation speed', on: { click: onBench } }, [icon(ICONS.bolt), el('span', { text: 'Benchmark' })]);
+  const vimButton = el('button', { class: 'sb-button sb-vim', title: 'Vim keys: Esc normal, i insert, v visual · :w save · H/L switch design/test · Ctrl+H/J/K/L move between panes', on: { click: onToggleVim } }, [el('span', { text: 'Vim' })]);
   const root = el('footer', { class: 'statusbar' }, [
     el('div', { class: 'sb-left' }, [problems, cursor]),
     stats,
-    el('div', { class: 'sb-right' }, [oscillation, benchButton]),
+    el('div', { class: 'sb-right' }, [oscillation, vimButton, benchButton]),
   ]);
   return {
     root,
@@ -48,5 +50,6 @@ export function createStatusbar(onBench: () => void): Statusbar {
     },
     setOscillating: (value) => oscillation.classList.toggle('is-visible', value),
     setBenchBusy: (busy) => benchButton.classList.toggle('is-busy', busy),
+    setVim: (enabled) => vimButton.classList.toggle('is-on', enabled),
   };
 }

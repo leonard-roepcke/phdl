@@ -107,6 +107,13 @@ export class FileSession {
     return name;
   }
 
+  renameFile(id: string, desired: string): string {
+    if (id === this.current.id) return this.rename(desired);
+    const name = uniqueName(this.index, desired, id);
+    this.commit(updateFile(this.index, id, { name }));
+    return name;
+  }
+
   create(name: string, source: string): Opened {
     this.flush();
     const created = addFile(this.index, name, source);

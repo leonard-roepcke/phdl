@@ -22,7 +22,7 @@ interface Rendered {
 export interface SchematicCallbacks {
   onNavigate(path: string): void;
   onInput(name: string, hexValue: string, width: number): void;
-  onBackToTop(): void;
+  onPickChip(name: string): void;
 }
 
 function structureKey(view: SchematicView): string {
@@ -63,7 +63,7 @@ export class SchematicPanel {
   private rendered: Rendered | null = null;
   private path = '';
   private topName = 'top';
-  private returnTo: string | null = null;
+  private chips: string[] = [];
   private settable = new Map<string, PortInfo>();
   private portValues = new Map<string, string | undefined>();
   private popover: InputPopover | null = null;
@@ -76,7 +76,7 @@ export class SchematicPanel {
     this.zoomLabel = el('span', { class: 'zoom-label', text: '100%' });
     this.overlay = el('div', { class: 'schematic-empty' });
     this.banner = el('div', { class: 'schematic-banner' });
-    this.surface = el('div', { class: 'schematic-surface' }, [this.stage]);
+    this.surface = el('div', { class: 'schematic-surface', attrs: { tabindex: '0', 'aria-label': 'Schematic: h j k l to pan, + - to zoom, 0 to fit' } }, [this.stage]);
     this.root = el('section', { class: 'panel schematic' }, [
       this.surface,
       el('div', { class: 'schematic-top' }, [this.crumbs, this.legend()]),
@@ -89,8 +89,9 @@ export class SchematicPanel {
       if (this.popover && !this.popover.root.contains(event.target as Node) && !(event.target as Element).closest?.('.terminal.is-settable')) this.closePopover();
     });
     this.surface.addEventListener('dblclick', (event) => this.onDoubleClick(event));
+    this.surface.addEventListener('keydown', (event) => this.onKey(event));
     new ResizeObserver(() => this.refitIfUntouched()).observe(this.surface);
-    this.showEmpty('Compile a design to see its schematic', 'The top chip is the last chip in the file, or the one named in a “# top: Name” comment.');
+    this.showEmpty('Compile a design to see its schematic', 'The first chip in the file is shown. Pick another chip in the top-left corner, or double-click a chip name in the editor.');
     this.renderCrumbs();
   }
 
@@ -118,8 +119,8 @@ export class SchematicPanel {
     this.callbacks.onNavigate(path);
   }
 
-  setReturnTarget(chipName: string | null): void {
-    this.returnTo = chipName;
+  setChips(names: string[]): void {
+    this.chips = names;
     this.renderCrumbs();
   }
 
@@ -327,6 +328,31 @@ export class SchematicPanel {
     if (this.surface.dataset.fitted !== 'false') this.fit(false);
   }
 
+  focus(): void {
+    this.surface.focus();
+  }
+
+  private onKey(event: KeyboardEvent): void {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const step = event.shiftKey ? 240 : 80;
+    const moves: Record<string, () => void> = {
+      h: () => this.panZoom.panBy(step, 0),
+      l: () => this.panZoom.panBy(-step, 0),
+      k: () => this.panZoom.panBy(0, step),
+      j: () => this.panZoom.panBy(0, -step),
+      '+': () => this.panZoom.zoomBy(1.25),
+      '=': () => this.panZoom.zoomBy(1.25),
+      '-': () => this.panZoom.zoomBy(1 / 1.25),
+      '0': () => this.fit(),
+    };
+    const alias: Record<string, string> = { ArrowLeft: 'h', ArrowRight: 'l', ArrowUp: 'k', ArrowDown: 'j', H: 'h', J: 'j', K: 'k', L: 'l' };
+    const move = moves[alias[event.key] ?? event.key];
+    if (!move) return;
+    event.preventDefault();
+    event.stopPropagation();
+    move();
+  }
+
   private onDoubleClick(event: MouseEvent): void {
     const chip = (event.target as Element).closest<SVGGElement>('.node-chip');
     const path = chip?.dataset.path;
@@ -339,17 +365,21 @@ export class SchematicPanel {
 
   private renderCrumbs(): void {
     const parts = this.path === '' ? [] : this.path.split('/');
-    const items: Node[] = [this.crumb(this.topName, '', parts.length === 0, true)];
+    const items: Node[] = [this.chipPicker(parts.length === 0)];
     parts.forEach((part, i) => {
       items.push(icon(ICONS.chevronRight, 'crumb-sep'));
       items.push(this.crumb(part, parts.slice(0, i + 1).join('/'), i === parts.length - 1, false));
     });
-    if (this.returnTo) items.push(this.backButton(this.returnTo));
     this.crumbs.replaceChildren(...items);
   }
 
-  private backButton(chipName: string): HTMLElement {
-    return el('button', { class: 'crumb crumb-back', title: `Simulate ${chipName} again`, on: { click: () => this.callbacks.onBackToTop() } }, [icon(ICONS.arrowLeft), el('span', { text: chipName })]);
+  private chipPicker(current: boolean): HTMLElement {
+    const names = this.chips.includes(this.topName) ? this.chips : [this.topName, ...this.chips];
+    const select = el('select', { class: 'chip-select', attrs: { 'aria-label': 'Chip to simulate' } }, names.map((name) => el('option', { text: name, attrs: { value: name } })));
+    select.value = this.topName;
+    select.addEventListener('change', () => this.callbacks.onPickChip(select.value));
+    const home = el('button', { class: 'chip-home', title: 'Back to the top of this chip', on: { click: () => this.navigate('') } }, [icon(ICONS.layers)]);
+    return el('div', { class: `crumb chip-picker is-root${current ? ' is-current' : ''}`, title: 'Pick the chip to simulate' }, [home, select, icon(ICONS.chevronDown, 'icon chip-caret')]);
   }
 
   private crumb(label: string, path: string, current: boolean, root: boolean): HTMLElement {

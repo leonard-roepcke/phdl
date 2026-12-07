@@ -7,6 +7,7 @@ import { createFileMenu, type FileMenu } from './file-menu';
 import { createFileBrowser, type FileBrowser } from './file-browser';
 import { downloadText, hasDraggedFiles, pickFiles, readFiles } from './transfer';
 import type { PhdlFile } from './store';
+import { designFiles, designNameOf, fileNamed, isTestFile, testNameOf, type EditorTab } from './pairs';
 
 export interface DocumentHost {
   load(opened: Opened): void;
@@ -14,7 +15,7 @@ export interface DocumentHost {
   testTemplate(designName: string): string;
 }
 
-const NEW_FILE_SOURCE = `# A new phdl design. The last chip in the file is the top chip.
+const NEW_FILE_SOURCE = `# A new phdl design. Its tests live in the Tests tab above.
 
 chip Main(a, b) -> out:
     out = a ^ b
@@ -29,7 +30,6 @@ export class FileController {
     this.session = new FileSession(starterSource);
     this.menu = createFileMenu({
       onNew: () => void this.newFile(),
-      onNewTest: () => void this.newTestFile(),
       onBrowse: () => this.browse(),
       onSave: () => this.save(),
       onRename: (name) => this.rename(name),
@@ -53,6 +53,27 @@ export class FileController {
 
   get name(): string {
     return this.session.name;
+  }
+
+  get designName(): string {
+    return designNameOf(this.session.name);
+  }
+
+  get tab(): EditorTab {
+    return isTestFile(this.session.name) ? 'test' : 'design';
+  }
+
+  switchTab(tab: EditorTab): void {
+    if (tab === this.tab) return;
+    if (this.isDraft) this.session.save();
+    const design = this.designName;
+    const target = tab === 'test' ? testNameOf(design) : design;
+    const existing = fileNamed(this.session.files, target);
+    if (existing) {
+      this.show(this.session.open(existing.id));
+      return;
+    }
+    this.show(this.session.create(target, tab === 'test' ? this.host.testTemplate(design) : NEW_FILE_SOURCE));
   }
 
   get isDraft(): boolean {
@@ -79,21 +100,14 @@ export class FileController {
   }
 
   browse(): void {
-    this.browser.show(this.session.files, this.session.activeId);
+    const files = designFiles(this.session.files);
+    this.browser.show(files, fileNamed(files, this.designName)?.id ?? this.session.activeId);
   }
 
   async newFile(): Promise<void> {
     if (!(await this.leaveDraft())) return;
     this.show(this.session.create('untitled.phdl', NEW_FILE_SOURCE));
     requestAnimationFrame(() => this.menu.startRename());
-  }
-
-  async newTestFile(): Promise<void> {
-    const designName = this.session.name;
-    const template = this.host.testTemplate(designName);
-    if (!(await this.leaveDraft())) return;
-    this.show(this.session.create(designName.replace(/(\.test)?\.phdl$/i, '.test.phdl'), template));
-    toast('Test file created', 'success', 'Edit the values, then press Ctrl+Enter to run the tests.');
   }
 
   sourceOf(name: string): string | null {
@@ -159,13 +173,18 @@ export class FileController {
   }
 
   private render(): void {
-    this.menu.update(this.session.name, this.session.state, this.session.files, this.session.activeId);
-    if (this.browser.modal.isOpen) this.browser.refresh(this.session.files, this.session.activeId);
+    const files = designFiles(this.session.files);
+    const activeId = fileNamed(files, this.designName)?.id ?? this.session.activeId;
+    this.menu.update(this.designName, this.session.state, files, activeId);
+    if (this.browser.modal.isOpen) this.browser.refresh(files, activeId);
   }
 
   private rename(desired: string): void {
-    const previous = this.session.name;
-    const name = this.session.rename(desired);
+    const previous = this.designName;
+    const design = fileNamed(this.session.files, previous);
+    const test = fileNamed(this.session.files, testNameOf(previous));
+    const name = design ? this.session.renameFile(design.id, desired) : this.session.rename(desired);
+    if (test) this.session.renameFile(test.id, testNameOf(name));
     if (name !== previous) toast(`Renamed to ${name}`, 'success');
   }
 
@@ -199,7 +218,10 @@ export class FileController {
       danger: true,
     });
     if (!confirmed) return;
-    const next = this.session.remove(id);
+    const test = fileNamed(this.session.files, testNameOf(file.name));
+    const ids = [id, test?.id].filter((value): value is string => value !== undefined);
+    const ordered = [...ids.filter((value) => value !== this.session.activeId), ...ids.filter((value) => value === this.session.activeId)];
+    const next = ordered.map((value) => this.session.remove(value)).find((opened) => opened !== null);
     if (next) this.show(next);
     toast(`Deleted ${file.name}`, 'info');
   }

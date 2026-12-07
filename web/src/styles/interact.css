@@ -105,3 +105,190 @@
 .schematic-surface.is-dragging .world {
   user-select: none;
 }
+
+.editor-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  margin-left: -6px;
+}
+
+.editor-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  min-width: 0;
+  padding: 0 10px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-3);
+  border: 1px solid transparent;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.editor-tab:hover {
+  color: var(--text-1);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.editor-tab.is-active {
+  color: var(--text-0);
+  background: rgba(255, 255, 255, 0.05);
+  border-color: var(--border);
+}
+
+.editor-tab.is-active .icon {
+  color: var(--accent);
+}
+
+.tab-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tab-badge:empty {
+  display: none;
+}
+
+.tab-badge {
+  padding: 1px 6px;
+  border-radius: 99px;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.tab-badge.is-ok {
+  color: var(--signal);
+  background: var(--signal-soft);
+}
+
+.tab-badge.is-error {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.run-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 6px 0 10px;
+  border-radius: 7px;
+  font-weight: 600;
+  font-size: 12px;
+  white-space: nowrap;
+  color: #06130e;
+  background: linear-gradient(180deg, #5af0b9, #2fd398);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.2) inset, 0 4px 14px -6px rgba(62, 230, 168, 0.55);
+  transition: transform 0.15s var(--ease), box-shadow 0.2s;
+}
+
+.run-file:hover {
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.3) inset, 0 6px 20px -4px rgba(62, 230, 168, 0.65);
+}
+
+.run-file:active {
+  transform: scale(0.96);
+}
+
+.run-file kbd {
+  height: 18px;
+  padding: 0 5px;
+  font-size: 10px;
+  color: #0b2a1f;
+  background: rgba(255, 255, 255, 0.35);
+  border: none;
+  box-shadow: none;
+}
+
+.vim-mode {
+  display: none;
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #0b0d12;
+  background: var(--accent);
+}
+
+.vim-mode.is-visible {
+  display: inline-block;
+}
+
+.vim-mode.is-insert {
+  background: var(--signal);
+}
+
+.vim-mode.is-visual {
+  background: var(--warning);
+}
+
+.chip-picker {
+  position: relative;
+  gap: 0;
+  padding: 0 4px 0 2px;
+}
+
+.chip-home {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 5px;
+  color: var(--accent);
+}
+
+.chip-home:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.chip-select {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 26px;
+  padding: 0 18px 0 4px;
+  border: none;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  outline: none;
+}
+
+.chip-select option {
+  color: var(--text-0);
+  background: var(--bg-1);
+}
+
+.chip-caret {
+  position: absolute;
+  right: 6px;
+  pointer-events: none;
+  color: var(--text-3);
+}
+
+.pane-focus {
+  box-shadow: 0 0 0 1px rgba(124, 140, 255, 0.55), 0 0 0 4px rgba(124, 140, 255, 0.12);
+}
+
+@media (max-width: 1100px) {
+  .run-file kbd {
+    display: none;
+  }
+}
+
+.sb-vim.is-on {
+  color: #0b0d12;
+  background: var(--signal);
+}
+
+.sb-vim.is-on:hover {
+  color: #0b0d12;
+  background: #5af0b9;
+}

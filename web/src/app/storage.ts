@@ -1,5 +1,6 @@
 const LAYOUT_KEY = 'phdl.layout.v1';
 const WELCOME_KEY = 'phdl.welcomed.v1';
+const VIM_KEY = 'phdl.vim.v1';
 
 function read(key: string): string | null {
   try {
@@ -19,6 +20,8 @@ function write(key: string, value: string): void {
 
 export const hasSeenWelcome = (): boolean => read(WELCOME_KEY) === '1';
 export const markWelcomeSeen = (): void => write(WELCOME_KEY, '1');
+export const loadVim = (): boolean => read(VIM_KEY) === '1';
+export const saveVim = (enabled: boolean): void => write(VIM_KEY, enabled ? '1' : '0');
 
 export function loadLayout(): Record<string, number> {
   try {

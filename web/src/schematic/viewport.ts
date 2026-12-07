@@ -61,6 +61,10 @@ export class PanZoom {
     this.apply(transform, animate);
   }
 
+  panBy(dx: number, dy: number): void {
+    this.set({ ...this.transform, tx: this.transform.tx + dx, ty: this.transform.ty + dy }, true);
+  }
+
   zoomBy(factor: number): void {
     const box = this.surface.getBoundingClientRect();
     this.set(zoomAround(this.transform, factor, box.width / 2, box.height / 2), true);

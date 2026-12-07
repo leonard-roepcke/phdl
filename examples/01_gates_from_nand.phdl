@@ -11,7 +11,7 @@
 #
 # Below we build NOT, AND, OR, NOR, XOR and XNOR using nothing but nand().
 # Each `chip` is a reusable component: inputs in parentheses, outputs after ->.
-# Try it: toggle a and b on the right and watch every output change.
+# Try it: toggle a and b in the schematic and watch every output change.
 
 # NOT: feed the same signal into both NAND inputs.
 chip Not(a) -> out:
@@ -36,7 +36,7 @@ chip Xor(a, b) -> out:
 chip Xnor(a, b) -> out:
     out = Not(Xor(a, b))
 
-# The last chip in the file is the "top" chip: it is what gets simulated.
+# Pick "Gates" in the chip picker above the schematic to simulate all of them.
 # Double-click any of the gate instances in the schematic to look inside.
 chip Gates(a, b) -> (not_a, a_and_b, a_or_b, a_nor_b, a_xor_b, a_xnor_b):
     not_a = Not(a)

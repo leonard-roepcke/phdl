@@ -12,7 +12,7 @@ chip Adder4(a[4], b[4], cin) -> (sum[4], cout):
         sum[i], carry = FullAdder(a[i], b[i], carry)
     cout = carry
 
-# The last chip is the top: toggle its inputs on the right.
+# Pick the chip to simulate above the schematic, then click its inputs to toggle them.
 chip Top(a[4], b[4], cin) -> (sum[4], cout, ticks[8]):
     sum, cout = Adder4(a, b, cin)
     ticks = reg(ticks + 1)

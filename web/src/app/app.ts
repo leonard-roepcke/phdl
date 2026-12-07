@@ -12,15 +12,19 @@ import { toast } from '../ui/toast';
 import { DEFAULT_SPEED_INDEX, SPEED_STEPS, formatCount, formatHz } from '../ui/speed';
 import { createShell, type Shell } from './shell';
 import { DEFAULT_EXAMPLE, EXAMPLES, type Example } from './examples';
-import { hasSeenWelcome, markWelcomeSeen } from './storage';
+import { hasSeenWelcome, loadVim, markWelcomeSeen, saveVim } from './storage';
 import { FileController } from '../files/controller';
 import type { Opened } from '../files/session';
 import { shareUrl, sourceFromHash } from './share';
 import { bindShortcuts } from './shortcuts';
-import { isTestFile, parseTests, type TestSuite } from '../testing/parse';
+import { bindPaneNavigation } from './panes';
+import { defineVimCommands } from '../editor/vim';
+import { parseTests, type TestSuite } from '../testing/parse';
+import { isTestFile, testNameOf } from '../files/pairs';
+import { createEditorTabs, type EditorTabs } from '../ui/editor-tabs';
 import { runSuite, type SuiteResult } from '../testing/runner';
 import { testTemplate } from '../testing/template';
-import { definesChip, naturalTop, withoutTopDirective, withTopDirective } from './chip-locator';
+import { defaultChip, definesChip, withoutTopDirective, withTopDirective } from './chip-locator';
 
 const COMPILE_DELAY_MS = 380;
 const WASM_URL = new URL('phdl_engine.wasm', document.baseURI).href;
@@ -47,7 +51,9 @@ export class App {
   private compileSeq = 0;
   private oscillating = false;
   private readonly files: FileController;
-  private simTop: string | null = null;
+  private readonly chipChoice = new Map<string, string>();
+  private readonly tabs: EditorTabs;
+  private vimEnabled = loadVim();
 
   constructor(mount: HTMLElement, sharedSource: string | null) {
     this.files = new FileController({ load: (opened) => this.loadDocument(opened), currentSource: () => this.editor.getSource(), testTemplate: (name) => testTemplate(name, this.design) }, DEFAULT_EXAMPLE.source);
@@ -60,11 +66,12 @@ export class App {
       onLearn: () => this.docs.toggle(),
       onHelp: () => this.help.open(),
     });
-    this.statusbar = createStatusbar(() => void this.benchmark());
+    this.tabs = createEditorTabs({ onSelect: (tab) => this.files.switchTab(tab), onRun: () => void this.compileNow() });
+    this.statusbar = createStatusbar(() => void this.benchmark(), () => this.setVim(!this.vimEnabled));
     this.schematic = new SchematicPanel({
       onNavigate: (path) => this.onSchematicNavigate(path),
       onInput: (name, hex, width) => void this.engine?.setInput(name, hex, width),
-      onBackToTop: () => this.openChip(null),
+      onPickChip: (name) => this.openChip(name),
     });
     this.docs = new DocsDrawer({
       onTry: (code) => this.trySnippet(code),
@@ -74,6 +81,7 @@ export class App {
     this.help = createModal('help-card', helpContent(() => this.help.close()));
     this.welcome = createWelcome(() => { markWelcomeSeen(); this.editor.focus(); }, () => this.docs.open());
     this.shell = createShell({
+      editorHead: this.tabs.root,
       topbar: this.topbar.root,
       schematic: this.schematic.root,
       waveform: this.waveform.root,
@@ -88,8 +96,23 @@ export class App {
       onCompile: () => void this.compileNow(),
       onCursor: (line, col) => this.statusbar.setCursor(line, col),
       onOpenChip: (name) => this.openChip(name),
+      onVimMode: (mode) => this.tabs.setVim(mode),
     });
-    this.shell.editorFile.textContent = opened.name;
+    defineVimCommands({
+      save: () => this.files.save(),
+      compile: () => void this.compileNow(),
+      previousTab: () => this.files.switchTab('design'),
+      nextTab: () => this.files.switchTab('test'),
+      browse: () => this.files.browse(),
+      openChip: (name) => this.design?.chips.some((chip) => chip.name === name) && this.openChip(name),
+    });
+    this.setVim(this.vimEnabled);
+    bindPaneNavigation([
+      { root: this.shell.editorHost.parentElement ?? this.shell.editorHost, focus: () => this.editor.focus() },
+      { root: this.schematic.root, focus: () => this.schematic.focus() },
+      { root: this.waveform.root, focus: () => this.waveform.root.focus() },
+    ], () => this.vimEnabled);
+    this.syncTabs();
     this.files.bindDropTarget(this.shell.editorHost);
     this.statusbar.setProblems(0, 0);
     this.topbar.setSimEnabled(false);
@@ -119,6 +142,7 @@ export class App {
       learn: () => this.docs.toggle(),
       help: () => (this.help.isOpen ? this.help.close() : this.help.open()),
       escape: () => this.closeOverlays(),
+      vim: () => this.vimEnabled,
       save: () => this.files.save(),
       open: () => this.files.browse(),
       newFile: () => void this.files.newFile(),
@@ -171,10 +195,9 @@ export class App {
     }
     const wasRunning = this.running;
     this.topbar.setStatus('busy', 'Compiling…');
-    const started = performance.now();
     const result = await this.compileSource(this.engine);
     if (seq !== this.compileSeq) return;
-    this.applyCompile(result, performance.now() - started);
+    this.applyCompile(result);
     if (result.ok) await this.ensureValidPath();
     if (result.ok && wasRunning) this.engine.run(this.speed);
     else this.setRunning(false);
@@ -183,8 +206,9 @@ export class App {
   private async runTests(engine: Engine, seq: number): Promise<void> {
     if (this.running) this.toggleRun();
     const suite = parseTests(this.editor.getSource());
-    const designSource = suite.design === null ? null : this.files.sourceOf(suite.design);
-    if (suite.design !== null && designSource === null) suite.errors.push({ line: suite.designLine, col: 1, msg: `no file named '${suite.design}' in your files` });
+    const designName = suite.design ?? this.files.designName;
+    const designSource = this.files.sourceOf(designName);
+    if (designSource === null) suite.errors.push({ line: suite.designLine, col: 1, msg: `no file named '${designName}' in your files` });
     if (suite.errors.length > 0 || designSource === null) {
       this.showTestProblems(suite);
       return;
@@ -197,6 +221,7 @@ export class App {
 
   private showTestProblems(suite: TestSuite): void {
     this.editor.showMessages(suite.errors, []);
+    this.tabs.setBadge('test', '!', 'error');
     this.statusbar.setProblems(suite.errors.length, 0);
     this.topbar.setStatus('error', plural(suite.errors.length, 'error'));
   }
@@ -208,7 +233,7 @@ export class App {
     this.editor.showMessages(failures, [], passes);
     this.statusbar.setProblems(failures.length, 0);
     this.topbar.setStatus(failures.length > 0 ? 'error' : 'ok', `${total - failures.length}/${total} tests passed`);
-    this.shell.editorMeta.textContent = total === 0 ? 'No tests yet' : `${plural(total, 'test')} run`;
+    this.tabs.setBadge('test', total === 0 ? '' : `${total - failures.length}/${total}`, failures.length > 0 ? 'error' : 'ok');
     if (outcome.last) this.showTestedDesign(outcome.last);
   }
 
@@ -219,7 +244,7 @@ export class App {
     this.topbar.setSimEnabled(true);
     this.schematic.setStale(null);
     this.schematic.setTopName(design.top);
-    this.schematic.setReturnTarget(null);
+    this.schematic.setChips(design.chips.map((chip) => chip.name));
     this.schematic.setSettableInputs(design.inputs.filter((port) => port.name !== design.clock));
     this.schematic.navigate('');
     this.engine?.watch('');
@@ -227,9 +252,14 @@ export class App {
 
   private async compileSource(engine: Engine): Promise<CompileResult> {
     const source = this.editor.getSource();
-    if (this.simTop && !definesChip(source, this.simTop)) this.simTop = null;
-    if (!this.simTop) return engine.compile(source);
-    return withoutTopDirective(await engine.compile(withTopDirective(source, this.simTop)));
+    const chip = this.selectedChip(source);
+    if (!chip) return engine.compile(source);
+    return withoutTopDirective(await engine.compile(withTopDirective(source, chip)));
+  }
+
+  private selectedChip(source: string): string | null {
+    const chosen = this.chipChoice.get(this.files.designName);
+    return chosen && definesChip(source, chosen) ? chosen : defaultChip(source);
   }
 
   private async ensureValidPath(): Promise<void> {
@@ -239,7 +269,7 @@ export class App {
     if (!view) this.schematic.navigate('');
   }
 
-  private applyCompile(result: CompileResult, elapsedMs: number): void {
+  private applyCompile(result: CompileResult): void {
     if (!result.ok) {
       const warnings = result.warnings ?? [];
       this.editor.showMessages(result.errors, warnings);
@@ -248,6 +278,7 @@ export class App {
       this.topbar.setSimEnabled(false);
       const first = result.errors[0];
       this.schematic.setStale(first ? `Line ${first.line}: ${first.msg}` : 'Compile failed');
+      this.tabs.setBadge('design', plural(result.errors.length, 'error'), 'error');
       return;
     }
     this.design = result;
@@ -258,10 +289,10 @@ export class App {
     const warningText = result.warnings.length > 0 ? ` · ${plural(result.warnings.length, 'warning')}` : '';
     this.topbar.setStatus(result.warnings.length > 0 ? 'warn' : 'ok', `${result.top} · ${formatCount(result.stats.gates)} ${result.stats.gates === 1 ? 'gate' : 'gates'}${warningText}`);
     this.topbar.setSimEnabled(true);
-    this.shell.editorMeta.textContent = `Compiled in ${Math.max(1, Math.round(elapsedMs))} ms`;
+    this.tabs.setBadge('design', '', 'idle');
     this.schematic.setStale(null);
     this.schematic.setTopName(result.top);
-    this.schematic.setReturnTarget(this.simTop ? naturalTop(this.editor.getSource()) : null);
+    this.schematic.setChips(result.chips.map((chip) => chip.name));
     this.schematic.setSettableInputs(result.inputs.filter((port) => port.name !== result.clock));
     this.waveform.clear();
     this.setOscillating(false);
@@ -317,9 +348,8 @@ export class App {
   }
 
   private loadDocument(opened: Opened): void {
-    this.simTop = null;
     this.editor.loadDocument(opened.source);
-    this.shell.editorFile.textContent = opened.name;
+    this.syncTabs();
     this.schematic.navigate('');
     void this.compileNow();
   }
@@ -338,10 +368,24 @@ export class App {
     this.engine?.watch(path);
   }
 
-  private openChip(name: string | null): void {
-    this.simTop = name === null || name === naturalTop(this.editor.getSource()) ? null : name;
+  private openChip(name: string): void {
+    this.chipChoice.set(this.files.designName, name);
     this.schematic.navigate('');
-    void this.compileNow();
+    if (this.files.tab === 'test') this.files.switchTab('design');
+    else void this.compileNow();
+  }
+
+  private setVim(enabled: boolean): void {
+    this.vimEnabled = enabled;
+    saveVim(enabled);
+    this.editor.setVim(enabled);
+    this.statusbar.setVim(enabled);
+  }
+
+  private syncTabs(): void {
+    this.tabs.setNames(this.files.designName, testNameOf(this.files.designName));
+    this.tabs.setActive(this.files.tab);
+    this.tabs.setBadge(this.files.tab === 'test' ? 'design' : 'test', '', 'idle');
   }
 
   private async share(): Promise<void> {

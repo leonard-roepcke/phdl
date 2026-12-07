@@ -1,9 +1,9 @@
-import { el, icon } from '../util/dom';
-import { ICONS } from '../ui/icons';
+import { el } from '../util/dom';
 import { createResizer } from '../ui/resizer';
 import { loadLayout, saveLayout } from './storage';
 
 export interface ShellParts {
+  editorHead: HTMLElement;
   topbar: HTMLElement;
   schematic: HTMLElement;
   waveform: HTMLElement;
@@ -13,8 +13,6 @@ export interface ShellParts {
 export interface Shell {
   root: HTMLElement;
   editorHost: HTMLElement;
-  editorMeta: HTMLElement;
-  editorFile: HTMLElement;
 }
 
 const DEFAULTS = {
@@ -34,14 +32,8 @@ function persistingSetter(root: HTMLElement, key: keyof typeof DEFAULTS, cssVar:
 export function createShell(parts: ShellParts): Shell {
   const layout = { ...DEFAULTS, ...loadLayout() };
   const editorHost = el('div', { class: 'editor-host' });
-  const editorMeta = el('span', { class: 'editor-meta' });
-  const editorFile = el('span', { text: 'untitled.phdl' });
   const editorPane = el('section', { class: 'panel editor-pane' }, [
-    el('header', { class: 'panel-header editor-head' }, [
-      el('div', { class: 'file-tab' }, [icon(ICONS.file), editorFile]),
-      editorMeta,
-      el('div', { class: 'panel-actions' }, [el('span', { class: 'hint' }, [el('kbd', { text: 'Ctrl' }), el('kbd', { text: '↵' }), el('span', { text: 'compile' })])]),
-    ]),
+    parts.editorHead,
     editorHost,
   ]);
   const workspace = el('main', { class: 'workspace' });
@@ -54,5 +46,5 @@ export function createShell(parts: ShellParts): Shell {
   const waveResizer = createResizer({ axis: 'y', min: 120, max: () => window.innerHeight * 0.6, initial: layout.wave, invert: true, onResize: persistingSetter(root, 'wave', '--wave-height', layout) });
   right.append(parts.schematic, waveResizer, parts.waveform);
   workspace.append(editorPane, editorResizer, editorResizerStacked, right);
-  return { root, editorHost, editorMeta, editorFile };
+  return { root, editorHost };
 }

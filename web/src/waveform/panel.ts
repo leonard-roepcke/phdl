@@ -28,7 +28,7 @@ export class WaveformPanel {
     this.followButton = el('button', { class: 'chip-toggle is-on', text: 'Follow', title: 'Keep the newest sample in view', on: { click: () => this.setFollow(!this.follow) } });
     this.emptyState = el('div', { class: 'wave-empty' }, [icon(ICONS.wave), el('span', { text: 'Step or run the clock to record a waveform' })]);
     const body = el('div', { class: 'wave-body' }, [this.canvas, this.emptyState]);
-    this.root = el('section', { class: 'panel waveform' }, [this.header(), body]);
+    this.root = el('section', { class: 'panel waveform', attrs: { tabindex: '-1' } }, [this.header(), body]);
     this.bindEvents(body);
     new ResizeObserver(() => this.markDirty()).observe(body);
     requestAnimationFrame(() => this.frame());

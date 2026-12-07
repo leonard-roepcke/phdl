@@ -6,7 +6,6 @@ import { relativeTime } from './transfer';
 
 export interface FileMenuActions {
   onNew(): void;
-  onNewTest(): void;
   onBrowse(): void;
   onSave(): void;
   onRename(name: string): void;
@@ -57,7 +56,6 @@ export function createFileMenu(actions: FileMenuActions): FileMenu {
   const run = (action: () => void) => () => { close(); action(); };
   const menu = el('div', { class: 'menu file-menu', attrs: { role: 'menu' } }, [
     actionItem(ICONS.filePlus, 'New file', ['Alt', 'N'], run(actions.onNew)),
-    actionItem(ICONS.check, 'New test file', [], run(actions.onNewTest)),
     actionItem(ICONS.folder, 'Open…', ['Ctrl', 'O'], run(actions.onBrowse)),
     actionItem(ICONS.save, 'Save', ['Ctrl', 'S'], run(actions.onSave)),
     actionItem(ICONS.pencil, 'Rename', ['F2'], run(() => startRename())),

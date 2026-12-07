@@ -10,6 +10,7 @@ export interface ShortcutActions {
   learn(): void;
   help(): void;
   escape(): boolean;
+  vim(): boolean;
   save(): void;
   open(): void;
   newFile(): void;
@@ -21,7 +22,7 @@ function handleEscape(event: KeyboardEvent, actions: ShortcutActions): void {
     event.preventDefault();
     return;
   }
-  if (event.target instanceof HTMLElement && event.target.closest('.cm-editor')) {
+  if (!actions.vim() && event.target instanceof HTMLElement && event.target.closest('.cm-editor')) {
     event.target.blur();
   }
 }

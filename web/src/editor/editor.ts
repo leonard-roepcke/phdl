@@ -1,4 +1,6 @@
-import { EditorState, type Extension, type Text } from '@codemirror/state';
+import { Compartment, EditorState, type Extension, type Text } from '@codemirror/state';
+import { vim } from '@replit/codemirror-vim';
+import { watchVimMode } from './vim';
 import {
   EditorView,
   crosshairCursor,
@@ -28,6 +30,7 @@ export interface SourceEditor {
   showMessages(errors: SourceMessage[], warnings: SourceMessage[], infos?: SourceMessage[]): void;
   revealLine(line: number): void;
   setChipNames(names: string[]): void;
+  setVim(enabled: boolean): void;
   focus(): void;
 }
 
@@ -38,6 +41,7 @@ interface EditorOptions {
   onCompile(): void;
   onCursor(line: number, col: number): void;
   onOpenChip(name: string): void;
+  onVimMode(mode: string | null): void;
 }
 
 function toDiagnostic(doc: Text, message: SourceMessage, severity: 'error' | 'warning' | 'info'): Diagnostic {
@@ -124,10 +128,13 @@ function chipOpener(options: EditorOptions, chipNames: () => string[]): Extensio
 
 export function createEditor(options: EditorOptions): SourceEditor {
   let chipNames: string[] = [];
-  const extensions = [baseExtensions(options, () => chipNames), listeners(options), chipOpener(options, () => chipNames)];
+  let vimEnabled = false;
+  const vimSlot = new Compartment();
+  const extensions = () => [vimSlot.of(vimEnabled ? vim() : []), baseExtensions(options, () => chipNames), listeners(options), chipOpener(options, () => chipNames)];
+  const announceMode = () => (vimEnabled ? watchVimMode(view, options.onVimMode) : options.onVimMode(null));
   const view = new EditorView({
     parent: options.parent,
-    state: EditorState.create({ doc: options.initial, extensions }),
+    state: EditorState.create({ doc: options.initial, extensions: extensions() }),
   });
   return {
     view,
@@ -136,7 +143,8 @@ export function createEditor(options: EditorOptions): SourceEditor {
       view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text }, selection: { anchor: 0 }, scrollIntoView: true });
     },
     loadDocument(text) {
-      view.setState(EditorState.create({ doc: text, extensions }));
+      view.setState(EditorState.create({ doc: text, extensions: extensions() }));
+      announceMode();
       options.onChange(text);
       options.onCursor(1, 1);
     },
@@ -156,6 +164,11 @@ export function createEditor(options: EditorOptions): SourceEditor {
     },
     setChipNames(names) {
       chipNames = names;
+    },
+    setVim(enabled) {
+      vimEnabled = enabled;
+      view.dispatch({ effects: vimSlot.reconfigure(enabled ? vim() : []) });
+      announceMode();
     },
     focus: () => view.focus(),
   };

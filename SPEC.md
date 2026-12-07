@@ -183,6 +183,11 @@ elaborated too (in a scratch context), so errors in unused chips are still repor
   with an input from outside the SCC come first, so a pulse enters a loop once per step.
   Power-up and designs without cyclic SCCs use the zero-delay levelized settle (same
   result, no glitches). Not stable after 2*nodes+64 steps → `oscillating`.
+- Gate delay mode (`set_gate_delay(on)`, toggle in the top bar): inputs no longer settle
+  instantly; each `cycle()` tick evaluates every gate once from the previous values
+  (one gate delay). A tick on a quiet circuit advances the clock by one edge instead
+  (rising: registers/RAM update). The cycle counter counts ticks; oscillators just run.
+  Turning it off settles the circuit.
 - Make it fast: flat `Vec<u8>` or bit-packed values, gates in a compact struct-of-
   arrays sorted by level, no allocation in the hot loop. Optional optimization:
   only re-settle when an input changed. Target: ≥ 1M gate-evals… ideally > 100M

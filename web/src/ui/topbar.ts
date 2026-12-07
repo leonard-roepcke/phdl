@@ -10,6 +10,7 @@ export interface TopbarCallbacks {
   onToggleRun(): void;
   onReset(): void;
   onSpeed(speed: RunSpeed): void;
+  onToggleGateDelay(): void;
   onShare(): void;
   onLearn(): void;
   onHelp(): void;
@@ -23,6 +24,7 @@ export interface Topbar {
   setHz(text: string, active: boolean): void;
   setEngine(kind: string, detail: string): void;
   setSimEnabled(enabled: boolean): void;
+  setGateDelay(enabled: boolean): void;
 }
 
 function speedControl(callbacks: TopbarCallbacks): HTMLElement {
@@ -51,6 +53,12 @@ export function createTopbar(fileSlot: HTMLElement, callbacks: TopbarCallbacks):
   const runButton = el('button', { class: 'run-button', title: 'Run / pause (R)', on: { click: callbacks.onToggleRun } }, [icon(ICONS.play), el('span', { class: 'run-label', text: 'Run' })]);
   const stepButton = el('button', { class: 'icon-button', title: 'Step one cycle (Space)', on: { click: callbacks.onStep } }, [icon(ICONS.step)]);
   const resetButton = el('button', { class: 'icon-button', title: 'Reset (Shift+R)', on: { click: callbacks.onReset } }, [icon(ICONS.reset)]);
+  const gateDelayButton = el('button', {
+    class: 'gate-delay-toggle',
+    title: 'Gate delay: each tick moves signals one gate forward',
+    attrs: { 'aria-pressed': 'false' },
+    on: { click: callbacks.onToggleGateDelay },
+  }, [icon(ICONS.gateDelay), el('span', { class: 'button-label', text: 'Gate delay' })]);
   const cycleValue = el('span', { class: 'meter-value', text: '0' });
   const hzValue = el('span', { class: 'meter-value', text: '—' });
   const engineBadge = el('span', { class: 'engine-badge', text: '…' });
@@ -59,6 +67,7 @@ export function createTopbar(fileSlot: HTMLElement, callbacks: TopbarCallbacks):
     stepButton,
     runButton,
     speedControl(callbacks),
+    gateDelayButton,
     el('div', { class: 'meters' }, [
       el('div', { class: 'meter' }, [el('span', { class: 'meter-label', text: 'Cycle' }), cycleValue]),
       el('div', { class: 'meter meter-hz' }, [el('span', { class: 'meter-label', text: 'Rate' }), hzValue]),
@@ -104,6 +113,10 @@ export function createTopbar(fileSlot: HTMLElement, callbacks: TopbarCallbacks):
     },
     setSimEnabled(enabled) {
       transport.classList.toggle('is-disabled', !enabled);
+    },
+    setGateDelay(enabled) {
+      gateDelayButton.classList.toggle('is-on', enabled);
+      gateDelayButton.setAttribute('aria-pressed', String(enabled));
     },
   };
 }

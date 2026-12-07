@@ -60,6 +60,10 @@ class WorkerEngine implements Engine {
     return this.request('bench', { cycles });
   }
 
+  async setGateDelay(on: boolean): Promise<void> {
+    await this.request('setGateDelay', { on });
+  }
+
   run(speed: RunSpeed): void {
     this.command({ kind: 'run', speed });
   }

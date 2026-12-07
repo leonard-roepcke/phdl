@@ -1,5 +1,5 @@
 use crate::design::{Design, NO_NET, Op};
-use crate::schedule::{Schedule, Step, build_schedule, flatten};
+use crate::schedule::{Schedule, SimGate, Step, build_schedule, flatten};
 use crate::timed::{Node, Timed};
 
 pub struct SimMemory {
@@ -39,6 +39,9 @@ pub struct Sim {
     pub values: Vec<u8>,
     schedule: Schedule,
     timed: Option<Timed>,
+    all_gates: Vec<SimGate>,
+    gate_delay: bool,
+    clock_high: bool,
     memories: Vec<SimMemory>,
     regs: Regs,
     consts: Vec<(u32, u8)>,
@@ -142,8 +145,9 @@ impl Sim {
                 .any(|gate| gate.ins[..gate.op.arity()].contains(&net))
                 || addrs.iter().any(|addr| addr.contains(&net))
         });
+        let gates = netlist.gates.clone();
         let stats = SimStats {
-            gates: netlist.gates.len(),
+            gates: gates.len(),
             nets: netlist.net_count,
             depth: schedule.depth,
             cyclic_sccs,
@@ -155,6 +159,9 @@ impl Sim {
             values: vec![0; netlist.net_count],
             schedule,
             timed,
+            all_gates: gates,
+            gate_delay: false,
+            clock_high: false,
             memories,
             regs: build_regs(design, &raw_to_sim),
             consts: netlist.consts,
@@ -184,8 +191,73 @@ impl Sim {
         }
         self.cycle_count = 0;
         self.oscillating = false;
+        self.clock_high = false;
         self.dirty = false;
         self.settle_levelized();
+        self.oscillating &= !self.gate_delay;
+    }
+
+    pub fn set_gate_delay(&mut self, on: bool) {
+        if self.gate_delay == on {
+            return;
+        }
+        self.gate_delay = on;
+        self.oscillating = false;
+        if on {
+            return;
+        }
+        if self.clock_high {
+            self.set_clock(0);
+            self.clock_high = false;
+        }
+        self.dirty = true;
+        if let Some(timed) = &mut self.timed {
+            timed.mark_all_inplace();
+        }
+        self.settle();
+    }
+
+    fn tick(&mut self) {
+        if !self.gate_step() {
+            self.clock_edge();
+        }
+        self.cycle_count += 1;
+    }
+
+    fn gate_step(&mut self) -> bool {
+        let next: Vec<u8> = self
+            .all_gates
+            .iter()
+            .map(|gate| {
+                let [first, second, third] = gate.ins.map(|net| self.values[net as usize]);
+                gate.op.eval(first, second, third)
+            })
+            .collect();
+        self.gate_evals += next.len() as u64;
+        let mut changed = Vec::new();
+        for (gate, bit) in self.all_gates.iter().zip(next) {
+            if self.values[gate.out as usize] != bit {
+                self.values[gate.out as usize] = bit;
+                changed.push(gate.out);
+            }
+        }
+        for index in 0..self.memories.len() {
+            self.read_memory(index, &mut changed);
+        }
+        !changed.is_empty()
+    }
+
+    fn clock_edge(&mut self) {
+        self.clock_high = !self.clock_high;
+        if !self.clock_high {
+            self.set_clock(0);
+            return;
+        }
+        self.sample_regs();
+        self.sample_memories();
+        self.set_clock(1);
+        self.apply_regs();
+        self.apply_memory_writes();
     }
 
     pub fn set_nets(&mut self, nets: &[u32], bits: &[u8]) {
@@ -195,10 +267,16 @@ impl Sim {
                 self.mark_changed_inplace(net);
             }
         }
-        self.settle();
+        if !self.gate_delay {
+            self.settle();
+        }
     }
 
     pub fn cycle(&mut self) {
+        if self.gate_delay {
+            self.tick();
+            return;
+        }
         self.settle();
         self.sample_regs();
         self.sample_memories();

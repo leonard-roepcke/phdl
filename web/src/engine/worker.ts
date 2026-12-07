@@ -156,10 +156,13 @@ async function handleRequest(message: RequestMessage): Promise<unknown> {
       return compiled ? core.view(message.args.path) : null;
     case 'bench':
       return benchmark(message.args.cycles);
+    case 'setGateDelay':
+      core.setGateDelay(message.args.on);
+      return null;
   }
 }
 
-const MUTATING = new Set(['compile', 'setInput', 'step', 'reset', 'bench']);
+const MUTATING = new Set(['compile', 'setInput', 'step', 'reset', 'bench', 'setGateDelay']);
 
 async function onRequest(message: RequestMessage): Promise<void> {
   try {

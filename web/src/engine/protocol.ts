@@ -15,6 +15,7 @@ export interface RequestMap {
   reset: { args: Record<string, never>; result: null };
   view: { args: { path: string }; result: SchematicView | null };
   bench: { args: { cycles: number }; result: BenchResult };
+  setGateDelay: { args: { on: boolean }; result: null };
 }
 
 export type RequestType = keyof RequestMap;

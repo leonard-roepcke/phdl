@@ -102,6 +102,7 @@ export class MockEngine implements EngineCore {
   private cycleCount = 0;
   private samples: HistorySample[] = [];
   private sampleBase = 0;
+  gateDelay = false;
 
   compile(source: string): CompileResult {
     const problem = findUnbalanced(source);
@@ -171,6 +172,10 @@ export class MockEngine implements EngineCore {
   bench(cycles: number): { cycles: number; gate_evals: number } {
     this.cycle(cycles);
     return { cycles, gate_evals: cycles * 61 };
+  }
+
+  setGateDelay(on: boolean): void {
+    this.gateDelay = on;
   }
 
   private signalValues(): Record<string, string> {

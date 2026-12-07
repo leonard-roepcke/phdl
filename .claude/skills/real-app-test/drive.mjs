@@ -1,11 +1,13 @@
 import { spawn } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
 
 const [, , designPath, chip, clicks = '', shotPath = 'real-app-test.png'] = process.argv;
 const port = process.env.PORT ?? '5199';
 const encoded = deflateSync(readFileSync(designPath)).toString('base64url');
-const browser = spawn('chromium', ['--headless=new', '--remote-debugging-port=9334', `--user-data-dir=${process.env.PROFILE ?? '/tmp/phdl-real-app-test'}`, 'about:blank'], { stdio: 'ignore' });
+const browser = spawn('chromium', ['--headless=new', '--remote-debugging-port=9334', `--user-data-dir=${mkdtempSync(join(tmpdir(), 'phdl-real-app-test-'))}`, 'about:blank'], { stdio: 'ignore' });
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
 async function connect() {
@@ -32,8 +34,13 @@ const send = (method, params = {}) => new Promise((done) => { const id = nextId+
 const evaluate = async (expression) => (await send('Runtime.evaluate', { expression, returnByValue: true })).result?.result?.value;
 const terminals = () => evaluate(`[...document.querySelectorAll('.terminal')].map((node) => node.dataset.id + '=' + node.querySelector('.terminal-value').textContent.trim()).join(' ')`);
 
+function selectorFor(id) {
+  return id.startsWith('css:') ? id.slice(4) : `.terminal[data-id="${id}"] .terminal-frame`;
+}
+
 async function click(id) {
-  const box = await evaluate(`(() => { const rect = document.querySelector('.terminal[data-id="${id}"] .terminal-frame')?.getBoundingClientRect(); return rect && [rect.x + rect.width / 2, rect.y + rect.height / 2]; })()`);
+  if (id.startsWith('wait:')) return wait(Number(id.slice(5)));
+  const box = await evaluate(`(() => { const rect = document.querySelector(${JSON.stringify(selectorFor(id))})?.getBoundingClientRect(); return rect && [rect.x + rect.width / 2, rect.y + rect.height / 2]; })()`);
   if (!box) throw new Error(`no terminal ${id}`);
   for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
     await send('Input.dispatchMouseEvent', { type, x: box[0], y: box[1], button: 'left', clickCount: 1 });
@@ -42,6 +49,7 @@ async function click(id) {
 }
 
 await send('Emulation.setDeviceMetricsOverride', { width: 1600, height: 1000, deviceScaleFactor: 1, mobile: false });
+await send('Page.addScriptToEvaluateOnNewDocument', { source: "localStorage.setItem('phdl.welcomed.v1', '1')" });
 await send('Page.navigate', { url: `http://localhost:${port}/#code=${encoded}` });
 await wait(4000);
 await evaluate(`(() => { const select = document.querySelector('.chip-select'); select.value = ${JSON.stringify(chip)}; select.dispatchEvent(new Event('change')); })()`);

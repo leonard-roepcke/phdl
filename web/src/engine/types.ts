@@ -137,6 +137,7 @@ export interface EngineCore {
   view(path: string): SchematicView | null;
   history(from: number): HistoryChunk;
   bench(cycles: number): { cycles: number; gate_evals: number };
+  setGateDelay(on: boolean): void;
 }
 
 export interface TickEvent {
@@ -155,6 +156,7 @@ export interface Engine {
   reset(): Promise<void>;
   view(path: string): Promise<SchematicView | null>;
   bench(cycles: number): Promise<BenchResult>;
+  setGateDelay(on: boolean): Promise<void>;
   run(speed: RunSpeed): void;
   pause(): void;
   watch(path: string): void;

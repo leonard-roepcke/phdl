@@ -12,7 +12,7 @@ import { toast } from '../ui/toast';
 import { DEFAULT_SPEED_INDEX, SPEED_STEPS, formatCount, formatHz, speedLabel } from '../ui/speed';
 import { createShell, type Shell } from './shell';
 import { DEFAULT_EXAMPLE, EXAMPLES, type Example } from './examples';
-import { hasSeenWelcome, loadVim, loadVisual, markWelcomeSeen, saveVim, saveVisual } from './storage';
+import { hasSeenWelcome, loadGateDelay, loadVim, loadVisual, markWelcomeSeen, saveGateDelay, saveVim, saveVisual } from './storage';
 import { addInput, addOutput, addPart, connect, disconnect, moveConnection, type ConnectTarget, type EditResult } from '../visual/edit';
 import { remove, type RemoveTarget } from '../visual/remove';
 import type { PaletteItem } from '../visual/palette';
@@ -58,6 +58,7 @@ export class App {
   private readonly tabs: EditorTabs;
   private vimEnabled = loadVim();
   private visualEnabled = loadVisual();
+  private gateDelay = loadGateDelay();
 
   constructor(mount: HTMLElement, sharedSource: string | null) {
     this.files = new FileController({ load: (opened) => this.loadDocument(opened), currentSource: () => this.editor.getSource(), testTemplate: (name) => testTemplate(name, this.design) }, DEFAULT_EXAMPLE.source);
@@ -66,6 +67,7 @@ export class App {
       onToggleRun: () => this.toggleRun(),
       onReset: () => void this.reset(),
       onSpeed: (speed) => this.setSpeed(speed),
+      onToggleGateDelay: () => this.setGateDelay(!this.gateDelay),
       onShare: () => void this.share(),
       onLearn: () => this.docs.toggle(),
       onHelp: () => this.help.open(),
@@ -120,6 +122,7 @@ export class App {
     });
     this.setVim(this.vimEnabled);
     this.setVisual(this.visualEnabled);
+    this.topbar.setGateDelay(this.gateDelay);
     bindPaneNavigation([
       { root: this.shell.editorHost.parentElement ?? this.shell.editorHost, focus: () => this.editor.focus() },
       { root: this.schematic.root, focus: () => this.schematic.focus() },
@@ -137,6 +140,7 @@ export class App {
     const { engine, reason } = await startEngine(WASM_URL);
     this.engine = engine;
     engine.onTick((event) => this.onTick(event));
+    await engine.setGateDelay(this.gateDelay);
     const label = engine.kind === 'wasm' ? 'WASM' : 'DEMO';
     const detail = engine.kind === 'wasm' ? 'Rust engine compiled to WebAssembly' : `Demo engine with canned data (${reason ?? 'no wasm'})`;
     this.topbar.setEngine(label, detail);
@@ -358,6 +362,13 @@ export class App {
   private setSpeed(speed: RunSpeed): void {
     this.speed = speed;
     if (this.running) this.engine?.run(speed);
+  }
+
+  private setGateDelay(enabled: boolean): void {
+    this.gateDelay = enabled;
+    saveGateDelay(enabled);
+    this.topbar.setGateDelay(enabled);
+    void this.engine?.setGateDelay(enabled);
   }
 
   private async reset(): Promise<void> {

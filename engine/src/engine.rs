@@ -31,6 +31,7 @@ pub struct Session {
 #[derive(Default)]
 pub struct Engine {
     pub session: Option<Session>,
+    gate_delay: bool,
 }
 
 fn error_json(msg: &str) -> String {
@@ -192,7 +193,8 @@ impl Engine {
     pub fn compile(&mut self, src: &str) -> (bool, String) {
         match compile_design(src) {
             Ok((elaborated, chips)) => {
-                let session = Session::new(elaborated.design);
+                let mut session = Session::new(elaborated.design);
+                session.sim.set_gate_delay(self.gate_delay);
                 let text = session.compile_json(chips, &elaborated.warnings);
                 self.session = Some(session);
                 (true, text)
@@ -226,6 +228,14 @@ impl Engine {
 
     pub fn cycle(&mut self, count: u32) -> bool {
         self.with_session(false, |session| session.run_cycles(count))
+    }
+
+    pub fn set_gate_delay(&mut self, on: bool) {
+        self.gate_delay = on;
+        self.with_session((), |session| {
+            session.sim.set_gate_delay(on);
+            session.record();
+        })
     }
 
     pub fn reset(&mut self) {

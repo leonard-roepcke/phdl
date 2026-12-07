@@ -115,6 +115,12 @@ impl Timed {
         }
     }
 
+    pub fn mark_all_inplace(&mut self) {
+        for node in 0..self.nodes.len() as u32 {
+            self.mark_node_inplace(node);
+        }
+    }
+
     pub fn take_pending(&mut self) -> Vec<u32> {
         let current = std::mem::take(&mut self.pending);
         for &node in &current {

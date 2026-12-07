@@ -70,6 +70,11 @@ pub extern "C" fn cycle(count: u32) -> u32 {
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn set_gate_delay(on: u32) {
+    with_engine(|engine| engine.set_gate_delay(on != 0));
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn reset() {
     with_engine(|engine| engine.reset());
 }

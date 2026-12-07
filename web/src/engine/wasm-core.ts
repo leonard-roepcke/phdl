@@ -20,6 +20,7 @@ interface RawExports {
   view(ptr: number, len: number): number;
   history(from: number): number;
   bench(cycles: number): number;
+  set_gate_delay(on: number): void;
   out_ptr(): number;
   out_len(): number;
 }
@@ -99,6 +100,10 @@ export class WasmCore implements EngineCore {
   bench(cycles: number): { cycles: number; gate_evals: number } {
     this.raw.bench(cycles);
     return this.readJson<{ cycles: number; gate_evals: number }>();
+  }
+
+  setGateDelay(on: boolean): void {
+    this.raw.set_gate_delay(on ? 1 : 0);
   }
 
   private withString(text: string, call: (ptr: number, len: number) => number): number {

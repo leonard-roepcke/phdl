@@ -32,7 +32,7 @@ function portDot(port: PlacedPort, side: 'in' | 'out'): SVGElement {
 
 function portLabel(port: PlacedPort, side: 'in' | 'out', withWidth: boolean): SVGTextElement {
   const label = withWidth && port.width > 1 ? `${port.name}[${port.width}]` : port.name;
-  const offset = side === 'in' ? 9 : -9;
+  const offset = side === 'in' ? 10 : -10;
   return textNode(label, {
     class: 'port-label',
     x: port.cx + offset,

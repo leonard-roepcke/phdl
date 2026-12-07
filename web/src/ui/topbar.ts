@@ -85,6 +85,7 @@ export function createTopbar(fileSlot: HTMLElement, callbacks: TopbarCallbacks):
     setStatus(tone, text) {
       status.className = `status-pill is-${tone}`;
       statusText.textContent = text;
+      status.title = text;
     },
     setRunning(running) {
       runButton.classList.toggle('is-running', running);

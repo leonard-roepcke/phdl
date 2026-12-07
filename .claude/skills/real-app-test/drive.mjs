@@ -1,0 +1,58 @@
+import { spawn } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { deflateSync } from 'node:zlib';
+
+const [, , designPath, chip, clicks = '', shotPath = 'real-app-test.png'] = process.argv;
+const port = process.env.PORT ?? '5199';
+const encoded = deflateSync(readFileSync(designPath)).toString('base64url');
+const browser = spawn('chromium', ['--headless=new', '--remote-debugging-port=9334', `--user-data-dir=${process.env.PROFILE ?? '/tmp/phdl-real-app-test'}`, 'about:blank'], { stdio: 'ignore' });
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+
+async function connect() {
+  for (let attempt = 0; attempt < 40; attempt++) {
+    try {
+      const targets = await (await fetch('http://127.0.0.1:9334/json')).json();
+      const page = targets.find((target) => target.type === 'page');
+      if (page) return new WebSocket(page.webSocketDebuggerUrl);
+    } catch {}
+    await wait(250);
+  }
+  throw new Error('chromium did not start');
+}
+
+const socket = await connect();
+await new Promise((done) => socket.addEventListener('open', done));
+let nextId = 1;
+const pending = new Map();
+socket.addEventListener('message', (event) => {
+  const message = JSON.parse(event.data);
+  if (pending.has(message.id)) pending.get(message.id)(message);
+});
+const send = (method, params = {}) => new Promise((done) => { const id = nextId++; pending.set(id, done); socket.send(JSON.stringify({ id, method, params })); });
+const evaluate = async (expression) => (await send('Runtime.evaluate', { expression, returnByValue: true })).result?.result?.value;
+const terminals = () => evaluate(`[...document.querySelectorAll('.terminal')].map((node) => node.dataset.id + '=' + node.querySelector('.terminal-value').textContent.trim()).join(' ')`);
+
+async function click(id) {
+  const box = await evaluate(`(() => { const rect = document.querySelector('.terminal[data-id="${id}"] .terminal-frame')?.getBoundingClientRect(); return rect && [rect.x + rect.width / 2, rect.y + rect.height / 2]; })()`);
+  if (!box) throw new Error(`no terminal ${id}`);
+  for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
+    await send('Input.dispatchMouseEvent', { type, x: box[0], y: box[1], button: 'left', clickCount: 1 });
+  }
+  await wait(300);
+}
+
+await send('Emulation.setDeviceMetricsOverride', { width: 1600, height: 1000, deviceScaleFactor: 1, mobile: false });
+await send('Page.navigate', { url: `http://localhost:${port}/#code=${encoded}` });
+await wait(4000);
+await evaluate(`(() => { const select = document.querySelector('.chip-select'); select.value = ${JSON.stringify(chip)}; select.dispatchEvent(new Event('change')); })()`);
+await wait(2500);
+console.log('start:', await terminals());
+for (const id of clicks.split(',').filter(Boolean)) {
+  await click(id);
+  console.log(`${id}:`, await terminals());
+}
+const shot = await send('Page.captureScreenshot', { format: 'png' });
+writeFileSync(shotPath, Buffer.from(shot.result.data, 'base64'));
+console.log('screenshot:', shotPath);
+browser.kill();
+process.exit(0);

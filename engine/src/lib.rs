@@ -11,6 +11,7 @@ pub mod lexer;
 pub mod parser;
 pub mod schedule;
 pub mod sim;
+pub mod timed;
 pub mod view;
 
 pub use engine::Engine;

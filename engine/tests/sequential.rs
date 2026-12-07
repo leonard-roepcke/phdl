@@ -230,3 +230,54 @@ chip Toggle(clk) -> q:
     assert_eq!(get(&engine, "q"), 1);
     assert_eq!(get(&engine, "clk"), 0);
 }
+
+const PULSE_JK: &str = "
+chip SR_Latch(s, r) -> (q, nq):
+    q = not (r or nq)
+    nq = not (s or q)
+
+chip JK_Latch(j, k, c) -> (q, nq):
+    q_in = j and c and nq
+    nq_in = k and c and q
+    q, nq = SR_Latch(q_in, nq_in)
+
+chip Flank(inp) -> (c, out):
+    out = c and inp
+    c = not inp
+
+chip JK_Flip_Flop(j, k, c) -> (q, nq):
+    q, nq = JK_Latch(j, k, Flank(c)[1])
+";
+
+fn pulse(engine: &mut phdl_engine::Engine) {
+    set(engine, "c", 1);
+    set(engine, "c", 0);
+}
+
+#[test]
+fn edge_detector_pulse_drives_jk_latch() {
+    let mut engine = compiled(PULSE_JK);
+    set(&mut engine, "j", 0);
+    set(&mut engine, "k", 1);
+    pulse(&mut engine);
+    assert_eq!((get(&engine, "q"), get(&engine, "nq")), (0, 1), "reset");
+    set(&mut engine, "j", 1);
+    set(&mut engine, "k", 0);
+    pulse(&mut engine);
+    assert_eq!((get(&engine, "q"), get(&engine, "nq")), (1, 0), "set");
+    set(&mut engine, "k", 1);
+    for expected in [0, 1, 0, 1] {
+        pulse(&mut engine);
+        assert_eq!(
+            (get(&engine, "q"), get(&engine, "nq")),
+            (expected, 1 - expected),
+            "toggle"
+        );
+    }
+    set(&mut engine, "c", 1);
+    let before = get(&engine, "q");
+    set(&mut engine, "j", 0);
+    set(&mut engine, "j", 1);
+    assert_eq!(get(&engine, "q"), before, "no change while c stays high");
+    assert_eq!(state(&mut engine)["oscillating"], false);
+}

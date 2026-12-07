@@ -176,6 +176,13 @@ elaborated too (in a scratch context), so errors in unused chips are still repor
   tight per-op loops. The netlist is constant-folded during elaboration and wires/aliases
   are collapsed, so stats count real gates. A settle is skipped when no input, register,
   RAM word or used clock net changed (`dirty` flag).
+- Timed settle: a design with cyclic SCCs (gate-level latches) is settled event-driven
+  after power-up, so short pulses (glitches) reach the latches: an edge detector like
+  `out = inp & ~inp` pulses for one step. Each step, acyclic gates read the previous
+  step's values (unit delay); each changed SCC runs one Gauss–Seidel sweep in which gates
+  with an input from outside the SCC come first, so a pulse enters a loop once per step.
+  Power-up and designs without cyclic SCCs use the zero-delay levelized settle (same
+  result, no glitches). Not stable after 2*nodes+64 steps → `oscillating`.
 - Make it fast: flat `Vec<u8>` or bit-packed values, gates in a compact struct-of-
   arrays sorted by level, no allocation in the hot loop. Optional optimization:
   only re-settle when an input changed. Target: ≥ 1M gate-evals… ideally > 100M

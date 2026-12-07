@@ -107,6 +107,7 @@ export function createFileMenu(actions: FileMenuActions): FileMenu {
     root,
     update(name, state, files, activeId) {
       nameButton.textContent = name;
+      nameButton.title = `${name} · click to rename (F2)`;
       stateBadge.className = `save-state is-${state}`;
       stateBadge.textContent = STATE_LABEL[state];
       stateBadge.title = state === 'draft' ? 'This file is not in your library yet. Press Ctrl+S to keep it.' : 'Changes are saved automatically in this browser';

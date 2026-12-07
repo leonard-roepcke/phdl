@@ -39,6 +39,20 @@ body.is-ready .app {
   gap: 4px;
 }
 
+.topbar-left > * {
+  flex: none;
+}
+
+.topbar-left > .file-switcher {
+  flex: 0 1 auto;
+  min-width: 96px;
+}
+
+.topbar-left > .status-pill {
+  flex: 0 4 auto;
+  min-width: 64px;
+}
+
 .brand {
   display: flex;
   align-items: center;
@@ -590,6 +604,10 @@ body.is-resizing-y * {
 }
 
 @media (max-width: 1440px) {
+  .topbar {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+
   .meter {
     min-width: 74px;
   }
@@ -620,8 +638,10 @@ body.is-resizing-y * {
 }
 
 @media (max-width: 1180px) {
-  .status-pill {
-    max-width: 150px;
+  .file-switcher .save-state {
+    font-size: 0;
+    gap: 0;
+    padding: 2px 4px;
   }
 
   .meter-hz {

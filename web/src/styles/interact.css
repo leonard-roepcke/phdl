@@ -22,9 +22,12 @@
   fill: #20263a;
 }
 
-.terminal.is-settable .terminal-value {
-  text-decoration: underline dotted rgba(255, 255, 255, 0.25);
-  text-underline-offset: 3px;
+.terminal.is-settable:hover .terminal-value {
+  fill: var(--text-1);
+}
+
+.terminal.is-settable.is-high:hover .terminal-value {
+  fill: var(--signal);
 }
 
 .schematic-surface.is-panning .terminal.is-settable {

@@ -72,6 +72,9 @@ const ROW_GAP = 22;
 const MARGIN = 40;
 const HEADER = 34;
 const PORT_PITCH = 22;
+const PORT_LABEL_INSET = 12;
+const PORT_CHAR_WIDTH = 6.4;
+const PORT_LABEL_GAP = 28;
 
 const BLOCK_SYMBOL: Record<string, string> = {
   add: '+', sub: '−', mux: 'MUX', ram: 'RAM', rom: 'ROM', slice: '[ : ]', cat: '{ , }',
@@ -118,12 +121,22 @@ function nodeSize(role: NodeRole, ports: number, title: string, subtitle = ''): 
   return { width: Math.max(84, 24 + Math.max(title.length * 9, subtitle.length * 6)), height: Math.max(50, 22 + rows * PORT_PITCH) };
 }
 
+function portLabelLength(port: PortInfo): number {
+  return port.name.length + (port.width > 1 ? String(port.width).length + 2 : 0);
+}
+
+function chipPortsWidth(inputs: PortInfo[], outputs: PortInfo[]): number {
+  const longest = (ports: PortInfo[]) => Math.max(0, ...ports.map(portLabelLength));
+  return 2 * PORT_LABEL_INSET + (longest(inputs) + longest(outputs)) * PORT_CHAR_WIDTH + PORT_LABEL_GAP;
+}
+
 function toGraphNode(node: ViewNode): GraphNode {
   const role = roleOf(node);
   const kind = canonicalKind(node);
   const title = nodeTitle(node, role, kind);
   const subtitle = nodeSubtitle(node, role, kind);
   const size = nodeSize(role, Math.max(node.inputs.length, node.outputs.length), title, subtitle);
+  if (role === 'chip') size.width = Math.max(size.width, chipPortsWidth(node.inputs, node.outputs));
   return { id: node.id, role, kind, title, subtitle, path: node.path, inputs: node.inputs, outputs: node.outputs, ...size };
 }
 
@@ -270,14 +283,23 @@ function orderColumns(columns: GraphNode[][], edges: GraphEdge[]): GraphNode[][]
   return ordered;
 }
 
-function placePorts(ports: PortInfo[], left: number, top: number, height: number, offset: number, role: NodeRole): PlacedPort[] {
-  const header = role === 'chip' ? HEADER : 0;
-  const usable = height - header - (role === 'chip' ? 6 : 0);
-  const pitch = usable / Math.max(1, ports.length);
-  return ports.map((port, i) => ({ ...port, cx: left + offset, cy: top + header + pitch * (i + 0.5) }));
+function placePorts(ports: PortInfo[], left: number, top: number, height: number, offset: number, role: NodeRole, rows: number): PlacedPort[] {
+  if (role === 'chip') return placeChipPorts(ports, left + offset, top, rows);
+  const pitch = height / Math.max(1, ports.length);
+  return ports.map((port, i) => ({ ...port, cx: left + offset, cy: top + pitch * (i + 0.5) }));
+}
+
+function placeChipPorts(ports: PortInfo[], cx: number, top: number, rows: number): PlacedPort[] {
+  const shift = (rows - ports.length) / 2;
+  return ports.map((port, i) => ({ ...port, cx, cy: top + HEADER + 3 + PORT_PITCH * (i + 0.5 + shift) }));
+}
+
+function portRows(node: GraphNode): number {
+  return Math.max(1, node.inputs.length, node.outputs.length);
 }
 
 function placeNode(node: GraphNode, left: number, top: number): PlacedNode {
+  const rows = portRows(node);
   return {
     id: node.id,
     role: node.role,
@@ -289,8 +311,8 @@ function placeNode(node: GraphNode, left: number, top: number): PlacedNode {
     top,
     width: node.width,
     height: node.height,
-    inputs: placePorts(node.inputs, left, top, node.height, 0, node.role),
-    outputs: placePorts(node.outputs, left, top, node.height, node.width, node.role),
+    inputs: placePorts(node.inputs, left, top, node.height, 0, node.role, rows),
+    outputs: placePorts(node.outputs, left, top, node.height, node.width, node.role, rows),
   };
 }
 
@@ -329,7 +351,7 @@ function stackedTops(column: GraphNode[]): number[] {
 }
 
 function portOffset(node: GraphNode, ports: PortInfo[], name: string): number {
-  const placed = placePorts(ports, 0, 0, node.height, 0, node.role);
+  const placed = placePorts(ports, 0, 0, node.height, 0, node.role, portRows(node));
   return (placed.find((port) => port.name === name) ?? placed[0])?.cy ?? node.height / 2;
 }
 

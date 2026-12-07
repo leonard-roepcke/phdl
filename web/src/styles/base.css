@@ -137,6 +137,23 @@ kbd {
   background: transparent;
 }
 
+::-webkit-scrollbar-track {
+  margin: 6px;
+}
+
+.cm-scroller::-webkit-scrollbar-thumb {
+  background-color: transparent;
+  transition: background-color 0.2s;
+}
+
+.cm-scroller:hover::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+.cm-scroller::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(255, 255, 255, 0.16);
+}
+
 .icon {
   display: inline-flex;
   align-items: center;
@@ -153,6 +170,18 @@ kbd {
   height: 20px;
   background: var(--border-strong);
   flex: none;
+}
+
+button:focus-visible,
+a:focus-visible,
+select:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+.speed-slider:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px var(--border-focus), 0 2px 6px rgba(0, 0, 0, 0.5);
 }
 
 .icon-button {

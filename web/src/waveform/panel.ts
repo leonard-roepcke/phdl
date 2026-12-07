@@ -1,7 +1,7 @@
 import type { HistoryChunk } from '../engine/types';
 import { el, icon } from '../util/dom';
 import { ICONS } from '../ui/icons';
-import { drawWaves, NAME_COLUMN, visibleRows, type WaveViewport } from './draw';
+import { drawWaves, maxScrollRow, NAME_COLUMN, type WaveViewport } from './draw';
 import { appendChunk, emptyStore, type WaveStore } from './store';
 
 const MIN_PX = 0.05;
@@ -101,12 +101,12 @@ export class WaveformPanel {
       return;
     }
     const horizontal = event.shiftKey ? event.deltaY : event.deltaX;
-    const overflow = this.store.signals.length > visibleRows(box.height);
-    if (horizontal !== 0 || !overflow) {
+    const lastRow = maxScrollRow(this.store.signals.length, box.height);
+    if (horizontal !== 0 || lastRow === 0) {
       this.panBy((horizontal || event.deltaY) / this.pxPerSample);
       return;
     }
-    this.scrollRow = Math.max(0, Math.min(this.store.signals.length - 1, this.scrollRow + Math.sign(event.deltaY)));
+    this.scrollRow = Math.max(0, Math.min(lastRow, this.scrollRow + Math.sign(event.deltaY)));
     this.markDirty();
   }
 
@@ -177,6 +177,7 @@ export class WaveformPanel {
     if (!ctx) return;
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     this.emptyState.classList.toggle('is-visible', this.store.samples.length === 0);
+    this.scrollRow = Math.min(this.scrollRow, maxScrollRow(this.store.signals.length, height));
     const view: WaveViewport = { width, height, pxPerSample: this.pxPerSample, firstSample: this.firstSample, scrollRow: this.scrollRow, hoverSample: this.hoverSample };
     drawWaves(ctx, this.store, view);
   }

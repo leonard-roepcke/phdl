@@ -1,0 +1,16 @@
+---
+name: real-app-test
+description: Test a phdl change from the user's side in the real browser app (WASM engine, schematic clicks, screenshot). Use before shipping any engine or web change.
+---
+
+1. Rebuild the engine for the browser: `scripts/build-wasm.sh` (from the repo root).
+2. Start the dev server in the background: `cd web && npx vite --port 5199 --strictPort`.
+3. Write a `.phdl` design that exercises the change to a scratch file.
+4. Drive the app: `node .claude/skills/real-app-test/drive.mjs <design.phdl> <TopChip> <clicks> <screenshot.png>`
+   - `<clicks>`: comma-separated terminal ids to click in order, e.g. `in:j,in:k,in:c,in:c` (single-bit inputs toggle on click).
+   - It prints every terminal value (`in:x=…`, `out:y=…`) at the start and after each click.
+5. Check that the printed values are what a user expects, then Read the screenshot and look for visual problems (truncation, overlap, error banners).
+6. Stop the dev server.
+
+Example (JK flip-flop driven by an edge detector; `q` must toggle on every rising edge of `c`):
+`drive.mjs design.phdl JK_Flip_Flop in:j,in:k,in:c,in:c,in:c,in:c out.png`

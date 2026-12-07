@@ -9,7 +9,7 @@ import { createStatusbar, type Statusbar } from '../ui/statusbar';
 import { createModal, helpContent, type Modal } from '../ui/modal';
 import { createWelcome } from '../ui/welcome';
 import { toast } from '../ui/toast';
-import { DEFAULT_SPEED_INDEX, SPEED_STEPS, formatCount, formatHz } from '../ui/speed';
+import { DEFAULT_SPEED_INDEX, SPEED_STEPS, formatCount, formatHz, speedLabel } from '../ui/speed';
 import { createShell, type Shell } from './shell';
 import { DEFAULT_EXAMPLE, EXAMPLES, type Example } from './examples';
 import { hasSeenWelcome, loadVim, loadVisual, markWelcomeSeen, saveVim, saveVisual } from './storage';
@@ -316,7 +316,7 @@ export class App {
 
   private onTick(event: TickEvent): void {
     this.topbar.setCycle(event.state.cycle);
-    this.topbar.setHz(event.running ? formatHz(event.hz) : '—', event.running);
+    this.showRate(event.hz);
     if (event.view || this.design) this.schematic.setView(event.view);
     if (event.history) this.waveform.append(event.history);
     if (this.running && !event.running && event.state.oscillating) this.setRunning(false);
@@ -333,6 +333,13 @@ export class App {
     this.running = running;
     this.topbar.setRunning(running);
     document.body.classList.toggle('is-running', running);
+    this.showRate(0);
+  }
+
+  private showRate(hz: number): void {
+    if (!this.running) this.topbar.setHz('—', false);
+    else if (hz > 0) this.topbar.setHz(formatHz(hz), true);
+    else this.topbar.setHz(speedLabel(this.speed), false);
   }
 
   private step(count: number): void {

@@ -20,6 +20,7 @@ const COLORS = {
   busText: '#dfe3ff',
   cursor: '#f5c451',
   ruler: '#11141c',
+  scrollThumb: 'rgba(255,255,255,0.16)',
 };
 
 export interface WaveViewport {
@@ -231,4 +232,21 @@ export function drawWaves(ctx: CanvasRenderingContext2D, store: WaveStore, view:
   ctx.restore();
   drawCursor(ctx, store, view);
   drawNames(ctx, store, view, rows);
+  drawScrollbar(ctx, store.signals.length, view);
+}
+
+export function maxScrollRow(signalCount: number, height: number): number {
+  return Math.max(0, signalCount - visibleRows(height));
+}
+
+function drawScrollbar(ctx: CanvasRenderingContext2D, signalCount: number, view: WaveViewport): void {
+  const hidden = maxScrollRow(signalCount, view.height);
+  if (hidden === 0) return;
+  const track = view.height - RULER_HEIGHT - 8;
+  const thumb = Math.max(18, (track * (signalCount - hidden)) / signalCount);
+  const top = RULER_HEIGHT + 4 + ((track - thumb) * view.scrollRow) / hidden;
+  ctx.fillStyle = COLORS.scrollThumb;
+  ctx.beginPath();
+  ctx.roundRect(view.width - 7, top, 4, thumb, 2);
+  ctx.fill();
 }

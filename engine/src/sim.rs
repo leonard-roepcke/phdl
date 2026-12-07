@@ -1,5 +1,6 @@
 use crate::design::{Design, NO_NET, Op};
 use crate::schedule::{Schedule, Step, build_schedule, flatten};
+use crate::timed::{Node, Timed};
 
 pub struct SimMemory {
     pub addr: Vec<u32>,
@@ -37,6 +38,7 @@ pub struct SimStats {
 pub struct Sim {
     pub values: Vec<u8>,
     schedule: Schedule,
+    timed: Option<Timed>,
     memories: Vec<SimMemory>,
     regs: Regs,
     consts: Vec<(u32, u8)>,
@@ -148,9 +150,11 @@ impl Sim {
             regs: design.regs.len(),
             mem_bits: memories.iter().map(|memory| memory.data.len()).sum(),
         };
+        let timed = (cyclic_sccs > 0).then(|| Timed::build(&schedule, &addrs, netlist.net_count));
         let mut sim = Sim {
             values: vec![0; netlist.net_count],
             schedule,
+            timed,
             memories,
             regs: build_regs(design, &raw_to_sim),
             consts: netlist.consts,
@@ -180,15 +184,15 @@ impl Sim {
         }
         self.cycle_count = 0;
         self.oscillating = false;
-        self.dirty = true;
-        self.settle();
+        self.dirty = false;
+        self.settle_levelized();
     }
 
     pub fn set_nets(&mut self, nets: &[u32], bits: &[u8]) {
         for (&net, &bit) in nets.iter().zip(bits) {
             if self.values[net as usize] != bit {
                 self.values[net as usize] = bit;
-                self.dirty = true;
+                self.mark_changed_inplace(net);
             }
         }
         self.settle();
@@ -209,9 +213,18 @@ impl Sim {
 
     fn set_clock(&mut self, level: u8) {
         let Some(net) = self.clock else { return };
-        if self.values[net as usize] != level {
+        if self.values[net as usize] != level && self.clock_used {
             self.values[net as usize] = level;
-            self.dirty |= self.clock_used;
+            self.mark_changed_inplace(net);
+        } else {
+            self.values[net as usize] = level;
+        }
+    }
+
+    fn mark_changed_inplace(&mut self, net: u32) {
+        self.dirty = true;
+        if let Some(timed) = &mut self.timed {
+            timed.mark_net_inplace(net);
         }
     }
 
@@ -225,11 +238,11 @@ impl Sim {
     }
 
     fn apply_regs(&mut self) {
-        let values = &mut self.values;
-        for (&out, &next) in self.regs.out.iter().zip(&self.regs.next) {
-            if values[out as usize] != next {
-                values[out as usize] = next;
-                self.dirty = true;
+        for i in 0..self.regs.out.len() {
+            let out = self.regs.out[i];
+            if self.values[out as usize] != self.regs.next[i] {
+                self.values[out as usize] = self.regs.next[i];
+                self.mark_changed_inplace(out);
             }
         }
     }
@@ -249,13 +262,16 @@ impl Sim {
     }
 
     fn apply_memory_writes(&mut self) {
-        for memory in &mut self.memories {
+        for (index, memory) in self.memories.iter_mut().enumerate() {
             let Some(row) = memory.pending.take() else { continue };
             let start = row * memory.width;
             let target = &mut memory.data[start..start + memory.width];
             if target != memory.pending_bits.as_slice() {
                 target.copy_from_slice(&memory.pending_bits);
                 self.dirty = true;
+                if let Some(timed) = &mut self.timed {
+                    timed.mark_node_inplace(timed.memory_node[index]);
+                }
             }
         }
     }
@@ -265,12 +281,19 @@ impl Sim {
             return;
         }
         self.dirty = false;
+        match self.timed.take() {
+            Some(timed) => self.timed = Some(self.settle_timed(timed)),
+            None => self.settle_levelized(),
+        }
+    }
+
+    fn settle_levelized(&mut self) {
         self.settle_iters = 1;
         for index in 0..self.schedule.steps.len() {
             match self.schedule.steps[index] {
                 Step::Run { op, start, end } => self.eval_run(op, start as usize, end as usize),
                 Step::Memory(memory) => {
-                    self.read_memory(memory as usize);
+                    self.read_memory(memory as usize, &mut Vec::new());
                 }
                 Step::Group(group) => self.settle_group(group as usize),
             }
@@ -296,11 +319,11 @@ impl Sim {
         }
     }
 
-    fn read_memory(&mut self, index: usize) -> bool {
+    fn read_memory(&mut self, index: usize, changed: &mut Vec<u32>) -> bool {
         let values = &mut self.values;
         let memory = &self.memories[index];
         let row = read_address(values, &memory.addr);
-        let mut changed = false;
+        let before = changed.len();
         for (i, &net) in memory.dout.iter().enumerate() {
             let bit = if row < memory.rows {
                 memory.data[row * memory.width + i]
@@ -309,10 +332,10 @@ impl Sim {
             };
             if values[net as usize] != bit {
                 values[net as usize] = bit;
-                changed = true;
+                changed.push(net);
             }
         }
-        changed
+        changed.len() > before
     }
 
     fn settle_group(&mut self, group: usize) {
@@ -320,8 +343,10 @@ impl Sim {
         let end = self.schedule.groups[group].end as usize;
         let size = end - start + self.schedule.groups[group].memories.len();
         let limit = 2 * size + 8;
+        let mut changed = Vec::new();
         for iteration in 1..=limit {
-            if !self.sweep_group(group, start, end) {
+            changed.clear();
+            if !self.sweep_group(group, start..end, false, &mut changed) {
                 self.settle_iters = self.settle_iters.max(iteration as u32);
                 return;
             }
@@ -330,23 +355,83 @@ impl Sim {
         self.oscillating = true;
     }
 
-    fn sweep_group(&mut self, group: usize, start: usize, end: usize) -> bool {
-        let mut changed = false;
+    fn sweep_group(
+        &mut self,
+        group: usize,
+        range: std::ops::Range<usize>,
+        entry_first: bool,
+        changed: &mut Vec<u32>,
+    ) -> bool {
+        let before = changed.len();
         for position in 0..self.schedule.groups[group].memories.len() {
             let memory = self.schedule.groups[group].memories[position];
-            changed |= self.read_memory(memory as usize);
+            self.read_memory(memory as usize, changed);
         }
-        self.gate_evals += (end - start) as u64;
+        self.gate_evals += range.len() as u64;
         let values = &mut self.values;
-        for gate in &self.schedule.group_gates[start..end] {
+        let gates = if entry_first {
+            &self.schedule.entry_first_gates[range]
+        } else {
+            &self.schedule.group_gates[range]
+        };
+        for gate in gates {
             let [first, second, third] = gate.ins.map(|net| values[net as usize]);
             let value = gate.op.eval(first, second, third);
             if values[gate.out as usize] != value {
                 values[gate.out as usize] = value;
-                changed = true;
+                changed.push(gate.out);
             }
         }
-        changed
+        changed.len() > before
+    }
+
+    fn settle_timed(&mut self, mut timed: Timed) -> Timed {
+        let limit = 2 * timed.nodes.len() + 64;
+        let mut steps = 0;
+        let mut writes: Vec<(u32, u8)> = Vec::new();
+        let mut groups: Vec<u32> = Vec::new();
+        let mut changed: Vec<u32> = Vec::new();
+        while !timed.pending.is_empty() {
+            if steps == limit {
+                self.oscillating = true;
+                timed.take_pending();
+                break;
+            }
+            steps += 1;
+            writes.clear();
+            groups.clear();
+            changed.clear();
+            for node in timed.take_pending() {
+                match timed.nodes[node as usize] {
+                    Node::Gate(gate) => {
+                        let [first, second, third] = gate.ins.map(|net| self.values[net as usize]);
+                        writes.push((gate.out, gate.op.eval(first, second, third)));
+                    }
+                    Node::Memory(memory) => {
+                        self.read_memory(memory as usize, &mut changed);
+                    }
+                    Node::Group(group) => groups.push(group),
+                }
+            }
+            self.gate_evals += writes.len() as u64;
+            groups.sort_unstable_by(|left, right| right.cmp(left));
+            for &group in &groups {
+                let bounds = &self.schedule.groups[group as usize];
+                let (start, end) = (bounds.start as usize, bounds.end as usize);
+                self.sweep_group(group as usize, start..end, true, &mut changed);
+            }
+            for &(net, bit) in &writes {
+                if self.values[net as usize] != bit {
+                    self.values[net as usize] = bit;
+                    changed.push(net);
+                }
+            }
+            for &net in &changed {
+                timed.mark_net_inplace(net);
+            }
+        }
+        self.settle_iters = steps as u32;
+        timed
     }
 }
 

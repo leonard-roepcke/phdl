@@ -29,6 +29,7 @@ pub struct Schedule {
     pub thirds: Vec<u32>,
     pub outs: Vec<u32>,
     pub group_gates: Vec<SimGate>,
+    pub entry_first_gates: Vec<SimGate>,
     pub groups: Vec<CycleGroup>,
     pub depth: u32,
 }
@@ -374,15 +375,37 @@ impl ScheduleBuilder<'_> {
         }
     }
 
+    fn is_entry(&self, component: u32, node: u32) -> bool {
+        let Some(gate) = self.gates.get(node as usize) else {
+            return true;
+        };
+        let internal = self
+            .graph
+            .preds(node as usize)
+            .iter()
+            .filter(|&&pred| self.components.of_node[pred as usize] == component)
+            .count();
+        internal < gate.op.arity()
+    }
+
     fn add_group(&mut self, component: u32) {
         let start = self.schedule.group_gates.len() as u32;
         let mut memories = Vec::new();
-        for node in self.producers_first(component) {
+        let order = self.producers_first(component);
+        for &node in &order {
             match self.gates.get(node as usize) {
                 Some(gate) => self.schedule.group_gates.push(*gate),
                 None => memories.push(node - self.gates.len() as u32),
             }
         }
+        let (entries, inner): (Vec<u32>, Vec<u32>) = order
+            .into_iter()
+            .filter(|&node| (node as usize) < self.gates.len())
+            .partition(|&node| self.is_entry(component, node));
+        let gates = self.gates;
+        self.schedule
+            .entry_first_gates
+            .extend(entries.into_iter().chain(inner).map(|node| gates[node as usize]));
         let end = self.schedule.group_gates.len() as u32;
         let index = self.schedule.groups.len() as u32;
         self.schedule.groups.push(CycleGroup { start, end, memories });

@@ -1,4 +1,5 @@
 use crate::design::{Design, NO_NET, Op};
+use crate::metastable::LoopWatch;
 use crate::schedule::{Schedule, SimGate, Step, build_schedule, flatten};
 use crate::timed::{Node, Timed};
 
@@ -41,6 +42,7 @@ pub struct Sim {
     timed: Option<Timed>,
     all_gates: Vec<SimGate>,
     gate_delay: bool,
+    loop_watch: LoopWatch,
     clock_high: bool,
     memories: Vec<SimMemory>,
     regs: Regs,
@@ -161,6 +163,7 @@ impl Sim {
             timed,
             all_gates: gates,
             gate_delay: false,
+            loop_watch: LoopWatch::default(),
             clock_high: false,
             memories,
             regs: build_regs(design, &raw_to_sim),
@@ -175,6 +178,7 @@ impl Sim {
             stats,
         };
         sim.reset();
+        sim.loop_watch = LoopWatch::build(&sim.schedule, &sim.values);
         (sim, raw_to_sim)
     }
 
@@ -221,7 +225,23 @@ impl Sim {
         if !self.gate_step() {
             self.clock_edge();
         }
+        for group in self.loop_watch.stuck_loops_inplace(&self.values) {
+            self.resolve_metastable_inplace(group);
+        }
         self.cycle_count += 1;
+    }
+
+    fn resolve_metastable_inplace(&mut self, group: usize) {
+        let outputs = self.loop_watch.outputs(group).to_vec();
+        let saved: Vec<u8> = outputs.iter().map(|&net| self.values[net as usize]).collect();
+        self.settle_group(group);
+        if !self.oscillating {
+            return;
+        }
+        self.oscillating = false;
+        for (&net, &bit) in outputs.iter().zip(&saved) {
+            self.values[net as usize] = bit;
+        }
     }
 
     fn gate_step(&mut self) -> bool {

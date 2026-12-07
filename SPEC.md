@@ -188,6 +188,10 @@ elaborated too (in a scratch context), so errors in unused chips are still repor
   (one gate delay). A tick on a quiet circuit advances the clock by one edge instead
   (rising: registers/RAM update). The cycle counter counts ticks; oscillators just run.
   Turning it off settles the circuit.
+  Metastability: if a feedback loop (SCC) keeps changing for more than size+2 ticks while
+  none of its outside inputs change, it is treated as metastable and resolved with a
+  Gauss–Seidel settle (like a real latch falling to one side). Loops that cannot settle
+  (odd number of inversions, e.g. a ring oscillator) keep oscillating.
 - Make it fast: flat `Vec<u8>` or bit-packed values, gates in a compact struct-of-
   arrays sorted by level, no allocation in the hot loop. Optional optimization:
   only re-settle when an input changed. Target: ≥ 1M gate-evals… ideally > 100M

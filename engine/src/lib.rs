@@ -8,6 +8,7 @@ pub mod error;
 pub mod hex;
 pub mod history;
 pub mod lexer;
+pub mod metastable;
 pub mod parser;
 pub mod schedule;
 pub mod sim;

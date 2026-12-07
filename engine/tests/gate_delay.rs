@@ -1,6 +1,6 @@
 mod common;
 
-use common::{compiled, get, set};
+use common::{compiled, example, get, set};
 
 const CHAIN: &str = "
 chip Chain(inp) -> out:
@@ -80,10 +80,12 @@ fn turning_delay_off_settles_instantly() {
 
 #[test]
 fn three_inverters_into_and_pulse_for_three_ticks() {
-    let mut engine = compiled("
+    let mut engine = compiled(
+        "
 chip Main(a) -> out:
     out = not not not a and a
-");
+",
+    );
     engine.set_gate_delay(true);
     set(&mut engine, "a", 1);
     let mut trace = Vec::new();
@@ -92,4 +94,63 @@ chip Main(a) -> out:
         trace.push(get(&engine, "out"));
     }
     assert_eq!(trace, [1, 1, 1, 0, 0]);
+}
+
+#[test]
+fn nor_latch_released_from_forbidden_state_settles() {
+    let mut engine = compiled(
+        "
+chip SR_Latch(s, r) -> (q, nq):
+    q = not (r or nq)
+    nq = not (s or q)
+",
+    );
+    engine.set_gate_delay(true);
+    set(&mut engine, "s", 1);
+    set(&mut engine, "r", 1);
+    engine.cycle(10);
+    set(&mut engine, "s", 0);
+    set(&mut engine, "r", 0);
+    engine.cycle(30);
+    let settled = (get(&engine, "q"), get(&engine, "nq"));
+    assert_eq!(settled.0, 1 - settled.1, "complementary outputs");
+    engine.cycle(10);
+    assert_eq!((get(&engine, "q"), get(&engine, "nq")), settled, "stays put");
+}
+
+#[test]
+fn ring_oscillator_keeps_running_for_many_ticks() {
+    let mut engine = compiled(
+        "
+chip Takt() -> out:
+    out = not out
+",
+    );
+    engine.set_gate_delay(true);
+    for _ in 0..50 {
+        let before = get(&engine, "out");
+        engine.cycle(1);
+        assert_eq!(get(&engine, "out"), 1 - before);
+    }
+}
+
+#[test]
+fn master_slave_jk_counts_with_gate_delay() {
+    let mut engine = compiled(&example("07_jk_flipflop.phdl"));
+    engine.set_gate_delay(true);
+    set(&mut engine, "clr", 1);
+    engine.cycle(40);
+    set(&mut engine, "clr", 0);
+    set(&mut engine, "j", 1);
+    set(&mut engine, "k", 1);
+    let mut edges = 0;
+    let mut last = get(&engine, "q");
+    for _ in 0..200 {
+        engine.cycle(1);
+        let now = get(&engine, "q");
+        edges += u32::from(now != last);
+        last = now;
+    }
+    assert!(edges >= 4, "q toggled {edges} times");
+    assert!(get(&engine, "count") > 0);
 }

@@ -281,3 +281,15 @@ fn edge_detector_pulse_drives_jk_latch() {
     assert_eq!(get(&engine, "q"), before, "no change while c stays high");
     assert_eq!(state(&mut engine)["oscillating"], false);
 }
+
+#[test]
+fn oscillating_flag_clears_once_the_circuit_settles_again() {
+    let mut engine = compiled(PULSE_JK.replace("JK_Latch(j, k, Flank(c)[1])", "JK_Latch(j, k, c)").as_str());
+    set(&mut engine, "j", 1);
+    set(&mut engine, "k", 1);
+    set(&mut engine, "c", 1);
+    assert_eq!(state(&mut engine)["oscillating"], true, "j = k = c = 1 races");
+    set(&mut engine, "c", 0);
+    assert_eq!(state(&mut engine)["oscillating"], false, "stable again");
+    assert!(engine.cycle(1));
+}

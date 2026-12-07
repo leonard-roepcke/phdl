@@ -379,6 +379,7 @@ impl Sim {
             return;
         }
         self.dirty = false;
+        self.oscillating = false;
         match self.timed.take() {
             Some(timed) => self.timed = Some(self.settle_timed(timed)),
             None => self.settle_levelized(),

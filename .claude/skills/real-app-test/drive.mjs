@@ -9,6 +9,11 @@ const appUrl = process.env.APP_URL ?? `http://localhost:${process.env.PORT ?? '5
 const encoded = deflateSync(readFileSync(designPath)).toString('base64url');
 const profile = mkdtempSync(join(tmpdir(), 'phdl-real-app-test-'));
 const browser = spawn('chromium', ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
+process.on('exit', () => browser.kill('SIGKILL'));
+process.on('uncaughtException', (error) => {
+  console.error(error.message);
+  process.exit(1);
+});
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
 async function connect() {
@@ -53,9 +58,18 @@ async function click(id) {
 await send('Emulation.setDeviceMetricsOverride', { width: 1600, height: 1000, deviceScaleFactor: 1, mobile: false });
 await send('Page.addScriptToEvaluateOnNewDocument', { source: "localStorage.setItem('phdl.welcomed.v1', '1')" });
 await send('Page.navigate', { url: `${appUrl}#code=${encoded}` });
-await wait(4000);
+async function until(expression, label) {
+  for (let attempt = 0; attempt < 120; attempt++) {
+    if (await evaluate(expression)) return;
+    await wait(250);
+  }
+  throw new Error(`timed out waiting for ${label}`);
+}
+
+await until(`!!document.querySelector('.chip-select option[value=${JSON.stringify(chip)}]')`, `chip ${chip}`);
 await evaluate(`(() => { const select = document.querySelector('.chip-select'); select.value = ${JSON.stringify(chip)}; select.dispatchEvent(new Event('change')); })()`);
-await wait(2500);
+await until(`document.querySelector('.chip-select')?.value === ${JSON.stringify(chip)} && document.querySelectorAll('.terminal').length > 0`, 'schematic');
+await wait(800);
 console.log('start:', await terminals());
 for (const id of clicks.split(',').filter(Boolean)) {
   await click(id);

@@ -37,7 +37,7 @@ function post(message: FromWorker): void {
 
 async function initCore(wasmUrl: string): Promise<{ kind: EngineCore['kind']; reason?: string }> {
   try {
-    const response = await fetch(wasmUrl);
+    const response = await fetch(wasmUrl, { cache: 'no-cache' });
     if (!response.ok) return { kind: 'mock', reason: `wasm not found (${response.status})` };
     const bytes = await response.arrayBuffer();
     if (!looksLikeWasm(bytes)) return { kind: 'mock', reason: 'wasm file missing' };

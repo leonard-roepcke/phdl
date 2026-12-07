@@ -30,6 +30,7 @@ export interface SchematicCallbacks {
   onVisualAdd(item: PaletteItem, chip: string): void;
   onVisualConnect(from: string | null, target: ConnectTarget | null, chip: string): void;
   onVisualDelete(target: RemoveTarget | null, chip: string): void;
+  onVisualMove(from: ConnectTarget | null, to: ConnectTarget | null, chip: string): void;
 }
 
 function structureKey(view: SchematicView): string {
@@ -91,6 +92,7 @@ export class SchematicPanel {
       scale: this.panZoom.current.scale,
     }), {
       onConnect: (from, target, chip) => this.callbacks.onVisualConnect(from, target, chip),
+      onMove: (from, to, chip) => this.callbacks.onVisualMove(from, to, chip),
       onDelete: (target, chip) => this.callbacks.onVisualDelete(target, chip),
       onSelect: (selected) => this.palette?.querySelector('.palette-delete')?.classList.toggle('is-disabled', !selected),
     });
@@ -107,7 +109,7 @@ export class SchematicPanel {
       this.overlay,
       this.banner,
     ]);
-    this.panZoom = new PanZoom(this.surface, (transform, animate) => this.applyTransform(transform, animate), (target) => this.onTap(target), (target) => this.grabNode(target));
+    this.panZoom = new PanZoom(this.surface, (transform, animate) => this.applyTransform(transform, animate), (target) => this.onTap(target), (target, clientX, clientY) => this.grab(target, clientX, clientY));
     document.addEventListener('pointerdown', (event) => {
       if (this.popover && !this.popover.root.contains(event.target as Node) && !(event.target as Element).closest?.('.terminal.is-settable')) this.closePopover();
     });
@@ -245,6 +247,21 @@ export class SchematicPanel {
     this.palette = createPalette(others, (item) => this.callbacks.onVisualAdd(item, chip), () => this.layer.deleteSelected());
     this.palette.querySelector('.palette-delete')?.classList.toggle('is-disabled', !this.layer.hasSelection);
     this.root.append(this.palette);
+  }
+
+  private grab(target: Element, clientX: number, clientY: number): DragMove | null {
+    const wire = this.visual ? target.closest<SVGGElement>('.wire')?.dataset.index : undefined;
+    if (wire !== undefined) return this.layer.grabWire(Number(wire), this.toWorld(clientX, clientY));
+    const input = this.visual ? target.closest<SVGElement>('.port-in') : null;
+    const node = input?.closest<SVGGElement>('.node')?.dataset.id;
+    const moving = input && node ? this.layer.grabInput(node, input.dataset.port ?? '') : null;
+    return moving ?? this.grabNode(target);
+  }
+
+  private toWorld(clientX: number, clientY: number): { x: number; y: number } {
+    const box = this.surface.getBoundingClientRect();
+    const { tx, ty, scale } = this.panZoom.current;
+    return { x: (clientX - box.left - tx) / scale, y: (clientY - box.top - ty) / scale };
   }
 
   private grabNode(target: Element): DragMove | null {

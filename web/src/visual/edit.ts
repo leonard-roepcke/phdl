@@ -132,7 +132,7 @@ function rewired(rhs: string, target: ConnectTarget, from: string): { rhs: strin
 export function connect(source: string, chip: string, from: string, target: ConnectTarget): EditResult {
   const block = findBlock(source, chip);
   if (!block) return failure(`chip ${chip} not found`);
-  if (!namesIn(block).has(from.split('.')[0])) return failure(`'${from}' is not a named signal of ${chip}`);
+  if (/^[\w.]+$/.test(from) && !namesIn(block).has(from.split('.')[0])) return failure(`'${from}' is not a named signal of ${chip}`);
   const line = assignmentLine(block, target.name);
   const parts = line < 0 ? null : splitAssignment(block.lines[line]);
   if (!parts) return failure(`'${target.name}' is not assigned with a simple 'name = …' line`);
@@ -147,4 +147,39 @@ export function connect(source: string, chip: string, from: string, target: Conn
   }
   const inlined = target.kind === 'output' ? inlineIntoOutput(block, lines, at, from) : null;
   return withLines(inlined ?? hoistSource(block, lines, from, at));
+}
+
+interface Detached {
+  lines: string[];
+  line: number;
+  value: string;
+  gate: string | null;
+}
+
+function detach(block: ChipBlock, target: ConnectTarget): Detached | null {
+  const line = assignmentLine(block, target.name);
+  const parts = line < 0 ? null : splitAssignment(block.lines[line]);
+  const gate = parts ? parseGate(parts.rhs) : null;
+  const current = target.kind === 'output' ? parts?.rhs : gate?.args[target.index]?.replace(/^\w+\s*=\s*(?!=)/, '');
+  const next = parts ? rewired(parts.rhs, target, OPEN) : null;
+  if (!parts || !next || current === undefined) return null;
+  const lines = [...block.lines];
+  lines[line] = `${parts.indent}${parts.target} = ${next.rhs}`;
+  return { lines, line, value: current, gate: next.detached };
+}
+
+export function disconnect(source: string, chip: string, target: ConnectTarget): EditResult {
+  const block = findBlock(source, chip);
+  const detached = block ? detach(block, target) : null;
+  if (!block || !detached) return failure(`can't disconnect '${target.name}' visually; edit that line in the code`);
+  if (!detached.gate) return withLines(detached.lines);
+  return withLines(keepAsBlock(block, detached.lines, detached.line, detached.gate));
+}
+
+export function moveConnection(source: string, chip: string, from: ConnectTarget, to: ConnectTarget): EditResult {
+  const block = findBlock(source, chip);
+  const detached = block ? detach(block, from) : null;
+  if (!block || !detached) return failure(`can't move the connection into '${from.name}' visually`);
+  if (detached.value === OPEN) return failure('nothing is connected there');
+  return connect(detached.lines.join('\n'), chip, detached.value, to);
 }

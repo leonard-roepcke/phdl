@@ -13,7 +13,7 @@ import { DEFAULT_SPEED_INDEX, SPEED_STEPS, formatCount, formatHz } from '../ui/s
 import { createShell, type Shell } from './shell';
 import { DEFAULT_EXAMPLE, EXAMPLES, type Example } from './examples';
 import { hasSeenWelcome, loadVim, loadVisual, markWelcomeSeen, saveVim, saveVisual } from './storage';
-import { addInput, addOutput, addPart, connect, type ConnectTarget, type EditResult } from '../visual/edit';
+import { addInput, addOutput, addPart, connect, disconnect, moveConnection, type ConnectTarget, type EditResult } from '../visual/edit';
 import { remove, type RemoveTarget } from '../visual/remove';
 import type { PaletteItem } from '../visual/palette';
 import { FileController } from '../files/controller';
@@ -83,6 +83,7 @@ export class App {
       onVisualAdd: (item, chip) => this.onVisualAdd(item, chip),
       onVisualConnect: (from, target, chip) => this.onVisualConnect(from, target, chip),
       onVisualDelete: (target, chip) => this.onVisualDelete(target, chip),
+      onVisualMove: (from, to, chip) => this.onVisualMove(from, to, chip),
     });
     this.docs = new DocsDrawer({
       onTry: (code) => this.trySnippet(code),
@@ -417,6 +418,15 @@ export class App {
       return;
     }
     this.applyVisualEdit(chip, (source) => connect(source, chip, from, target));
+  }
+
+  private onVisualMove(from: ConnectTarget | null, to: ConnectTarget | null, chip: string): void {
+    if (!from) {
+      toast('Can\'t move this connection', 'warning', 'It ends in an expression without a name; edit it in the code.');
+      return;
+    }
+    if (to) this.applyVisualEdit(chip, (source) => moveConnection(source, chip, from, to));
+    else this.applyVisualEdit(chip, (source) => disconnect(source, chip, from));
   }
 
   private onVisualDelete(target: RemoveTarget | null, chip: string): void {

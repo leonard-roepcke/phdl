@@ -1,5 +1,5 @@
 import type { SchematicView } from '../engine/types';
-import type { Layout } from '../schematic/layout';
+import type { Layout, PlacedWire } from '../schematic/layout';
 import type { Offset } from '../schematic/arrange';
 import type { DragMove } from '../schematic/viewport';
 import { svg } from '../util/dom';
@@ -16,6 +16,7 @@ export interface LayerContext {
 
 export interface LayerCallbacks {
   onConnect(from: string | null, target: ConnectTarget | null, chip: string): void;
+  onMove(from: ConnectTarget | null, to: ConnectTarget | null, chip: string): void;
   onDelete(target: RemoveTarget | null, chip: string): void;
   onSelect(selected: boolean): void;
 }
@@ -63,29 +64,79 @@ export class VisualLayer {
   drawWire(node: string, port: string): DragMove | null {
     const { layout, offsets } = this.context();
     const start = layout ? outputPoint(layout, offsets, node, port) : null;
-    if (!layout || !start) return null;
+    if (!start) return null;
+    return this.dragDraft(start, start, (hit, draft, end) => {
+      const { view } = this.context();
+      if (!hit || !view) {
+        draft.remove();
+        return;
+      }
+      this.celebrate(draft, end);
+      this.callbacks.onConnect(sourceExpr(view, node, port), targetRef(view, hit.node, hit.port), view.chip);
+    });
+  }
+
+  grabWire(index: number, point: { x: number; y: number }): DragMove | null {
+    const wire = this.context().layout?.wires.find((candidate) => candidate.index === index);
+    if (!wire) return null;
+    const start = this.shifted(wire.start, wire.from);
+    const end = this.shifted(wire.end, wire.to);
+    if (Math.hypot(point.x - end.x, point.y - end.y) > Math.hypot(point.x - start.x, point.y - start.y)) return null;
+    return this.moveWire(wire, start, point);
+  }
+
+  grabInput(node: string, port: string): DragMove | null {
+    const wire = this.context().layout?.wires.find((candidate) => candidate.to === node && candidate.toPort === port);
+    return wire ? this.moveWire(wire, this.shifted(wire.start, wire.from), this.shifted(wire.end, wire.to)) : null;
+  }
+
+  private moveWire(wire: PlacedWire, start: { x: number; y: number }, grip: { x: number; y: number }): DragMove | null {
+    const { view } = this.context();
+    if (!view) return null;
+    const original = this.world.querySelector(`.wire[data-index="${wire.index}"]`);
+    original?.classList.add('is-detached');
+    const from = targetRef(view, wire.to, wire.toPort);
+    return this.dragDraft(start, grip, (hit, draft, end) => {
+      original?.classList.remove('is-detached');
+      if (hit && hit.node === wire.to && hit.port === wire.toPort) {
+        draft.remove();
+        return;
+      }
+      const to = hit ? targetRef(view, hit.node, hit.port) : null;
+      if (hit && !to) {
+        draft.remove();
+        this.callbacks.onConnect(wire.from, null, view.chip);
+        return;
+      }
+      if (hit) this.celebrate(draft, end);
+      else this.discard(draft);
+      this.callbacks.onMove(from, to, view.chip);
+    });
+  }
+
+  private dragDraft(start: { x: number; y: number }, grip: { x: number; y: number }, finish: (hit: PortHit | null, draft: SVGPathElement, end: { x: number; y: number }) => void): DragMove | null {
+    const { layout, offsets } = this.context();
+    if (!layout) return null;
     const draft = svg('path', { class: 'wire-draft' });
     this.effects.append(draft);
     let end = start;
     let hit: PortHit | null = null;
     return {
       move: (dx, dy) => {
-        hit = this.highlight(layout, offsets, start.x + dx, start.y + dy);
-        end = (hit && this.portPoint(layout, offsets, hit)) ?? { x: start.x + dx, y: start.y + dy };
+        const pointer = { x: grip.x + dx, y: grip.y + dy };
+        hit = this.highlight(layout, offsets, pointer.x, pointer.y);
+        end = (hit && this.portPoint(layout, offsets, hit)) ?? pointer;
         const bend = Math.max(30, Math.abs(end.x - start.x) / 2);
         draft.setAttribute('d', `M${start.x},${start.y} C${start.x + bend},${start.y} ${end.x - bend},${end.y} ${end.x},${end.y}`);
       },
-      end: () => this.finishWire(draft, node, port, hit, end),
+      end: () => {
+        this.clearHighlight();
+        finish(hit, draft, end);
+      },
     };
   }
 
-  private finishWire(draft: SVGPathElement, node: string, port: string, hit: PortHit | null, end: { x: number; y: number }): void {
-    this.clearHighlight();
-    const { view } = this.context();
-    if (!hit || !view) {
-      draft.remove();
-      return;
-    }
+  private celebrate(draft: SVGPathElement, end: { x: number; y: number }): void {
     draft.classList.add('is-connected');
     const ring = svg('circle', { class: 'connect-ring', cx: end.x, cy: end.y, r: 4 });
     this.effects.append(ring);
@@ -93,7 +144,16 @@ export class VisualLayer {
       draft.remove();
       ring.remove();
     }, EFFECT_MS);
-    this.callbacks.onConnect(sourceExpr(view, node, port), targetRef(view, hit.node, hit.port), view.chip);
+  }
+
+  private discard(draft: SVGPathElement): void {
+    draft.classList.add('is-removed');
+    setTimeout(() => draft.remove(), EFFECT_MS);
+  }
+
+  private shifted(point: { cx: number; cy: number }, id: string): { x: number; y: number } {
+    const offset = this.context().offsets.get(id) ?? { x: 0, y: 0 };
+    return { x: point.cx + offset.x, y: point.cy + offset.y };
   }
 
   private highlight(layout: Layout, offsets: Map<string, Offset>, x: number, y: number): PortHit | null {

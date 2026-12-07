@@ -46,7 +46,7 @@ export class PanZoom {
     private readonly surface: HTMLElement,
     private readonly apply: (transform: Transform, animate: boolean) => void,
     private readonly onTap: (target: Element) => void = () => undefined,
-    private readonly grab: (target: Element) => DragMove | null = () => null,
+    private readonly grab: (target: Element, clientX: number, clientY: number) => DragMove | null = () => null,
   ) {
     surface.addEventListener('wheel', (event) => this.onWheel(event), { passive: false });
     surface.addEventListener('pointerdown', (event) => this.onPointerDown(event));
@@ -87,7 +87,7 @@ export class PanZoom {
   private onPointerDown(event: PointerEvent): void {
     if (event.button !== 0 && event.button !== 1) return;
     const target = event.button === 0 ? (event.target as Element) : null;
-    const move = target ? this.grab(target) : null;
+    const move = target ? this.grab(target, event.clientX, event.clientY) : null;
     this.drag = { pointerX: event.clientX, pointerY: event.clientY, origin: this.transform, target, moved: false, move };
   }
 

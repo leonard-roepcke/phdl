@@ -465,3 +465,27 @@
 .visual-effects {
   transform-origin: 0 0;
 }
+
+.wire-hit {
+  stroke: transparent;
+  stroke-width: 12;
+  pointer-events: stroke;
+}
+
+.schematic.is-visual .wire {
+  cursor: grab;
+}
+
+.schematic.is-visual .wire:hover .wire-core {
+  stroke: rgba(149, 162, 255, 0.85);
+}
+
+.wire.is-detached {
+  opacity: 0.2;
+}
+
+.wire-draft.is-removed {
+  stroke: var(--danger);
+  stroke-dasharray: none;
+  animation: connect-fade 0.6s var(--ease) forwards;
+}

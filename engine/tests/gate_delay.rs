@@ -154,3 +154,36 @@ fn master_slave_jk_counts_with_gate_delay() {
     assert!(edges >= 4, "q toggled {edges} times");
     assert!(get(&engine, "count") > 0);
 }
+
+#[test]
+fn pulse_triggered_jk_works_with_nor_latch_and_three_inverter_flank() {
+    let mut engine = compiled("
+chip SR_Latch(s, r) -> (q, nq):
+    q = nor(r, nq)
+    nq = nor(s, q)
+
+chip JK_Latch(j, k, c) -> (q, nq):
+    q_in = j and c and nq
+    nq_in = k and c and q
+    q, nq = SR_Latch(q_in, nq_in)
+
+chip Flank(inp) -> out:
+    out = not not not inp and inp
+
+chip JK_Flip_Flop(j, k, c) -> (q, nq):
+    q, nq = JK_Latch(j, k, Flank(c))
+");
+    engine.set_gate_delay(true);
+    let mut trace = Vec::new();
+    for (j, k) in [(0, 1), (1, 0), (1, 1), (1, 1), (1, 1), (0, 1), (1, 0), (0, 0)] {
+        set(&mut engine, "j", j);
+        set(&mut engine, "k", k);
+        engine.cycle(20);
+        set(&mut engine, "c", 1);
+        engine.cycle(40);
+        set(&mut engine, "c", 0);
+        engine.cycle(40);
+        trace.push(get(&engine, "q"));
+    }
+    assert_eq!(trace, [0, 1, 0, 1, 0, 0, 1, 1]);
+}

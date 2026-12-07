@@ -14,6 +14,7 @@ import { createShell, type Shell } from './shell';
 import { DEFAULT_EXAMPLE, EXAMPLES, type Example } from './examples';
 import { hasSeenWelcome, loadVim, loadVisual, markWelcomeSeen, saveVim, saveVisual } from './storage';
 import { addInput, addOutput, addPart, connect, type ConnectTarget, type EditResult } from '../visual/edit';
+import { remove, type RemoveTarget } from '../visual/remove';
 import type { PaletteItem } from '../visual/palette';
 import { FileController } from '../files/controller';
 import type { Opened } from '../files/session';
@@ -81,6 +82,7 @@ export class App {
       onPickChip: (name) => this.openChip(name),
       onVisualAdd: (item, chip) => this.onVisualAdd(item, chip),
       onVisualConnect: (from, target, chip) => this.onVisualConnect(from, target, chip),
+      onVisualDelete: (target, chip) => this.onVisualDelete(target, chip),
     });
     this.docs = new DocsDrawer({
       onTry: (code) => this.trySnippet(code),
@@ -415,6 +417,14 @@ export class App {
       return;
     }
     this.applyVisualEdit(chip, (source) => connect(source, chip, from, target));
+  }
+
+  private onVisualDelete(target: RemoveTarget | null, chip: string): void {
+    if (!target) {
+      toast('Can\'t delete this block', 'warning', 'It has no name in the code (an inline expression or a loop instance); remove it there.');
+      return;
+    }
+    this.applyVisualEdit(chip, (source) => remove(source, chip, target));
   }
 
   private applyVisualEdit(chip: string, change: (source: string) => EditResult): void {

@@ -21,6 +21,7 @@ pub const MAX_WORK: u64 = 10_000_000;
 pub const MAX_NETS: usize = 40_000_000;
 pub const MAX_MEM_BITS: usize = 1 << 24;
 pub const MAX_ADDR_BITS: usize = 20;
+pub const OPEN: &str = "_";
 
 pub struct Elaborated {
     pub design: Design,

@@ -2,7 +2,7 @@ use super::builtins::BUILTINS;
 use super::frame::Frame;
 use super::ints::{int_binary, min_width};
 use super::value::{ArgValue, ChipRef, ParamArg, Value};
-use super::{Elaborator, op_node};
+use super::{Elaborator, OPEN, op_node};
 use crate::ast::{Arg, BinOp, Expr, ExprKind, Subscript, UnOp};
 use crate::design::{NamedNets, Op};
 use crate::error::{Diag, Res, Span, fail};
@@ -87,6 +87,9 @@ impl Elaborator<'_> {
     fn lookup(&mut self, frame: &Frame, name: &str, span: Span) -> Res<Value> {
         if let Some(value) = frame.scope.get(name) {
             return Ok(value.clone());
+        }
+        if name == OPEN {
+            return Ok(Value::Open);
         }
         if let Some(value) = self.globals.get(name) {
             return Ok(Value::Int(*value));
@@ -235,6 +238,7 @@ impl Elaborator<'_> {
     fn widen(&mut self, frame: &Frame, value: Value, width: usize, span: Span) -> Res<Vec<u32>> {
         match value {
             Value::Int(number) => self.int_bus(frame, number, width, span),
+            Value::Open => Ok(self.open_bus(width)),
             Value::Bus(mut nets) => {
                 while nets.len() < width {
                     nets.push(self.const_net(0));

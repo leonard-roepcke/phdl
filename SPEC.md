@@ -102,6 +102,11 @@ Hierarchy: calling a chip `Name(args...)` (positional and/or keyword) creates an
 instance. Returns the bus for a single output, or a tuple for multiple outputs.
 Tuples can be unpacked (`s, c = FullAdder(...)`, targets can be names, wires or
 indexed wires) or accessed by output name: `fa = FullAdder(x, y, z)` then `fa.sum`.
+
+`_` is an open (unconnected) value: as an argument it reads as 0 and draws no
+constant in the schematic (`x = or_(_, a)`); as an assignment target it discards
+the value (`s, _ = Half(a, b)`).
+
 Instance names in the hierarchy: `<ChipName>_<n>` unless bound to a single
 variable via `name = Chip(...)` in which case the variable name is used.
 

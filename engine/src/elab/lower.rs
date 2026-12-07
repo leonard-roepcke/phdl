@@ -177,6 +177,10 @@ impl Elaborator<'_> {
         layer.first().copied().unwrap_or(NO_NET)
     }
 
+    pub(super) fn open_bus(&mut self, width: usize) -> Vec<u32> {
+        (0..width).map(|_| self.const_net(0)).collect()
+    }
+
     pub(super) fn int_bus(&mut self, frame: &Frame, value: i128, width: usize, span: Span) -> Res<Vec<u32>> {
         if !fits(value, width) {
             let plural = if width == 1 { "" } else { "s" };
@@ -206,6 +210,7 @@ impl Elaborator<'_> {
     ) -> Res<Vec<u32>> {
         match value {
             Value::Int(number) => self.int_bus(frame, number, width, span),
+            Value::Open => Ok(self.open_bus(width)),
             Value::Bus(nets) if nets.len() == width => Ok(nets),
             Value::Bus(nets) => fail(
                 span,

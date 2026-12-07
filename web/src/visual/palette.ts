@@ -22,17 +22,19 @@ function chipPicker(chips: PaletteChip[], onAdd: (item: PaletteItem) => void): H
   return select;
 }
 
-export function createPalette(chips: PaletteChip[], onAdd: (item: PaletteItem) => void): HTMLElement {
+export function createPalette(chips: PaletteChip[], onAdd: (item: PaletteItem) => void, onDelete: () => void): HTMLElement {
   const button = (label: string, title: string, item: PaletteItem, className = '') =>
     el('button', { class: `palette-button ${className}`, title, on: { click: () => onAdd(item) } }, [label]);
   const gates = Object.entries(GATE_CALLEES).map(([callee, gate]) => button(gate.label, `Add a ${gate.label} gate`, { kind: 'part', callee, args: gate.args }));
   return el('div', { class: 'visual-palette' }, [
-    el('div', { class: 'palette-title', title: 'Add parts with these buttons, then drag from an output dot to an input dot to connect them. The code updates as you go; Ctrl+Z in the editor undoes.' }, [icon(ICONS.pencil), el('span', { text: 'Build' })]),
+    el('div', { class: 'palette-title', title: 'Add parts with these buttons, drag from an output dot to an input dot to connect them, click a block and press Delete to remove it. The code updates as you go; Ctrl+Z in the editor undoes.' }, [icon(ICONS.pencil), el('span', { text: 'Build' })]),
     button('+ Input', 'Add an input port', { kind: 'input' }, 'is-port'),
     button('+ Output', 'Add an output port', { kind: 'output' }, 'is-port'),
     el('div', { class: 'palette-divider' }),
     ...gates,
     el('div', { class: 'palette-divider' }),
     chipPicker(chips, onAdd),
+    el('div', { class: 'palette-divider' }),
+    el('button', { class: 'palette-button palette-delete is-disabled', title: 'Delete the selected block (Delete key)', on: { click: onDelete } }, [icon(ICONS.trash)]),
   ]);
 }

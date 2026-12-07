@@ -8,6 +8,7 @@ pub enum Value {
     Tuple(Vec<(String, Value)>),
     List(Vec<Value>),
     Chip(ChipRef),
+    Open,
 }
 
 #[derive(Clone, Debug)]
@@ -34,6 +35,7 @@ impl Value {
     pub fn describe(&self) -> String {
         match self {
             Value::Int(value) => format!("integer {value}"),
+            Value::Open => "an open input '_'".to_string(),
             Value::Bus(nets) if nets.len() == 1 => "1-bit signal".to_string(),
             Value::Bus(nets) => format!("{}-bit bus", nets.len()),
             Value::Str(_) => "a string".to_string(),

@@ -2,7 +2,7 @@ use super::builtins::range_params;
 use super::expr::normalize_index;
 use super::frame::{Frame, Wire};
 use super::value::Value;
-use super::{Elaborator, MAX_WIDTH};
+use super::{Elaborator, MAX_WIDTH, OPEN};
 use crate::ast::{Expr, ExprKind, Stmt, StmtKind, Subscript};
 use crate::design::Driver;
 use crate::error::{Res, Span, fail};
@@ -80,6 +80,9 @@ impl Elaborator<'_> {
     }
 
     fn assign_name(&mut self, frame: &mut Frame, name: &str, value: Value, span: Span) -> Res<()> {
+        if name == OPEN {
+            return Ok(());
+        }
         if let Some(wire) = frame.wires.get(name) {
             let width = wire.nets.len();
             return self.drive(frame, name, (0, width), value, span);

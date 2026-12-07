@@ -131,3 +131,20 @@ chip Top(a[8]) -> (low[4], high[4], swapped[8], top2[2], twice[16], wide[12], si
     assert_eq!(get(&engine, "signed"), 0xfb5);
     assert_eq!(get(&engine, "last"), 1);
 }
+
+#[test]
+fn open_inputs_read_as_zero_without_const_nodes() {
+    let src = "chip Half(a, b) -> (s, c):\n    s = a ^ b\n    c = a & b\n\n\
+chip M(a, b) -> (out, idle, sum):\n    x = or_(_, a)\n    y = not_(_)\n    h = Half(_, b)\n    sum, carry, _ = (h.s, h.c, y)\n    out = x\n    idle = _\n";
+    let mut engine = compiled(&format!("# top: M\n{src}"));
+    set(&mut engine, "a", 1);
+    set(&mut engine, "b", 1);
+    assert_eq!(get(&engine, "out"), 1);
+    assert_eq!(get(&engine, "idle"), 0);
+    assert_eq!(get(&engine, "sum"), 1);
+    let (_, view) = engine.view("");
+    assert!(
+        !view.contains("\"kind\":\"const\""),
+        "open inputs must not draw const nodes: {view}"
+    );
+}

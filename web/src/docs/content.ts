@@ -161,10 +161,11 @@ export const DOC_SECTIONS: DocSection[] = [
       { type: 'table', rows: [
         ['+ Input · + Output', 'add a port to the chip shown in the schematic'],
         ['AND … NOT · + Chip', 'add a gate or an instance of another chip'],
-        ['drag output → input', 'connect them; the matching line in the code is rewritten'],
+        ['drag output → input', 'connect them; the target port glows when you are close enough'],
+        ['click · Delete', 'select a block and remove it'],
         ['Ctrl + Z in the editor', 'undo the last visual change'],
       ] },
-      { type: 'text', html: 'New parts start with their inputs tied to <code>0</code>. Adding a port also updates every place that calls the chip. Only named signals can be wired; give an expression a name in the code first.' },
+      { type: 'text', html: 'New parts start with open inputs, written <code>_</code>. Connected gates are written as operators (<code>out = a | b</code>). Select a block and press <kbd>Delete</kbd> to remove it; whatever it fed becomes <code>_</code>. Adding or removing a port also updates every place that calls the chip. Only named signals can be wired; give an expression a name in the code first.' },
     ],
   },
 ];

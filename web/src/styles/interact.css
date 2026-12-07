@@ -399,3 +399,69 @@
   stroke-dasharray: 5 4;
   pointer-events: none;
 }
+
+.schematic.is-visual .node.is-selected .node-frame,
+.schematic.is-visual .node.is-selected .terminal-frame {
+  stroke: var(--accent);
+  stroke-width: 2;
+  filter: drop-shadow(0 0 8px rgba(124, 140, 255, 0.7));
+}
+
+.node.is-drop-target .node-frame,
+.node.is-drop-target .terminal-frame {
+  stroke: rgba(62, 230, 168, 0.8);
+}
+
+.schematic.is-visual .port-in.is-target {
+  r: 7px;
+  fill: var(--signal);
+  stroke: var(--signal);
+  filter: drop-shadow(0 0 6px var(--signal-glow));
+}
+
+.wire-draft.is-connected {
+  stroke: var(--signal);
+  stroke-width: 3;
+  stroke-dasharray: none;
+  filter: drop-shadow(0 0 6px var(--signal-glow));
+  animation: connect-fade 0.9s var(--ease) forwards;
+}
+
+.connect-ring {
+  fill: none;
+  stroke: var(--signal);
+  stroke-width: 2;
+  pointer-events: none;
+  animation: connect-ring 0.9s var(--ease) forwards;
+}
+
+@keyframes connect-fade {
+  0%, 45% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes connect-ring {
+  from { r: 4px; opacity: 1; }
+  to { r: 22px; opacity: 0; }
+}
+
+.palette-delete {
+  display: inline-flex;
+  align-items: center;
+  color: var(--danger);
+}
+
+.palette-delete:hover {
+  color: #fff;
+  background: var(--danger-soft);
+  border-color: rgba(255, 95, 109, 0.4);
+}
+
+.palette-delete.is-disabled {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.visual-effects {
+  transform-origin: 0 0;
+}

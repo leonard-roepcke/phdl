@@ -7,7 +7,8 @@ import { layoutView, type Layout, type PlacedNode, type PlacedWire } from './lay
 import { contentBox, movedWirePath, snapped, type Offset } from './arrange';
 import type { ConnectTarget } from '../visual/edit';
 import { createPalette, type PaletteChip, type PaletteItem } from '../visual/palette';
-import { nearestInput, outputPoint, sourceExpr, targetRef } from '../visual/wiring';
+import { VisualLayer } from '../visual/layer';
+import type { RemoveTarget } from '../visual/remove';
 import { renderDefs, renderLayout, type TerminalElements, type WireElements } from './render';
 import { fitTransform, PanZoom, type DragMove, type Transform } from './viewport';
 
@@ -28,6 +29,7 @@ export interface SchematicCallbacks {
   onPickChip(name: string): void;
   onVisualAdd(item: PaletteItem, chip: string): void;
   onVisualConnect(from: string | null, target: ConnectTarget | null, chip: string): void;
+  onVisualDelete(target: RemoveTarget | null, chip: string): void;
 }
 
 function structureKey(view: SchematicView): string {
@@ -74,6 +76,7 @@ export class SchematicPanel {
   private palette: HTMLElement | null = null;
   private paletteChips: PaletteChip[] = [];
   private paletteFor = '';
+  private readonly layer: VisualLayer;
   private settable = new Map<string, PortInfo>();
   private portValues = new Map<string, string | undefined>();
   private popover: InputPopover | null = null;
@@ -81,7 +84,17 @@ export class SchematicPanel {
 
   constructor(private readonly callbacks: SchematicCallbacks) {
     this.world = svg('g', { class: 'world' });
-    this.stage = svg('svg', { class: 'schematic-svg' }, [renderDefs(), this.world]);
+    this.layer = new VisualLayer(this.world, () => ({
+      view: this.view,
+      layout: this.rendered?.layout ?? null,
+      offsets: this.rendered?.offsets ?? new Map(),
+      scale: this.panZoom.current.scale,
+    }), {
+      onConnect: (from, target, chip) => this.callbacks.onVisualConnect(from, target, chip),
+      onDelete: (target, chip) => this.callbacks.onVisualDelete(target, chip),
+      onSelect: (selected) => this.palette?.querySelector('.palette-delete')?.classList.toggle('is-disabled', !selected),
+    });
+    this.stage = svg('svg', { class: 'schematic-svg' }, [renderDefs(), this.world, this.layer.effects]);
     this.crumbs = el('nav', { class: 'crumbs', attrs: { 'aria-label': 'Hierarchy' } });
     this.zoomLabel = el('span', { class: 'zoom-label', text: '100%' });
     this.overlay = el('div', { class: 'schematic-empty' });
@@ -184,6 +197,7 @@ export class SchematicPanel {
     const layout = layoutView(view);
     const output = renderLayout(layout, (index) => view.edges[index]?.label);
     clear(this.world);
+    this.layer.select(null);
     this.world.append(output.wires, output.nodes);
     this.world.classList.remove('enter');
     void this.world.getBoundingClientRect();
@@ -228,7 +242,8 @@ export class SchematicPanel {
     if (!this.visual || !this.view) return;
     const chip = this.view.chip;
     const others = this.paletteChips.filter((candidate) => candidate.name !== chip);
-    this.palette = createPalette(others, (item) => this.callbacks.onVisualAdd(item, chip));
+    this.palette = createPalette(others, (item) => this.callbacks.onVisualAdd(item, chip), () => this.layer.deleteSelected());
+    this.palette.querySelector('.palette-delete')?.classList.toggle('is-disabled', !this.layer.hasSelection);
     this.root.append(this.palette);
   }
 
@@ -237,35 +252,13 @@ export class SchematicPanel {
     const offsets = this.rendered?.offsets;
     if (!id || !offsets) return null;
     const port = target.closest<SVGElement>('.port-out')?.dataset.port;
-    if (this.visual && port !== undefined) return this.drawWire(id, port);
+    if (this.visual && port !== undefined) return this.layer.drawWire(id, port);
     const origin = offsets.get(id) ?? { x: 0, y: 0 };
     return {
       move: (dx, dy) => {
         offsets.set(id, snapped({ x: origin.x + dx, y: origin.y + dy }));
         this.placeNode(id);
         if (this.popover) this.placePopover();
-      },
-    };
-  }
-
-  private drawWire(node: string, port: string): DragMove | null {
-    const rendered = this.rendered;
-    const start = rendered ? outputPoint(rendered.layout, rendered.offsets, node, port) : null;
-    if (!rendered || !start) return null;
-    const draft = svg('path', { class: 'wire-draft' });
-    this.world.append(draft);
-    let end = start;
-    return {
-      move: (dx, dy) => {
-        end = { x: start.x + dx, y: start.y + dy };
-        const bend = Math.max(30, Math.abs(dx) / 2);
-        draft.setAttribute('d', `M${start.x},${start.y} C${start.x + bend},${start.y} ${end.x - bend},${end.y} ${end.x},${end.y}`);
-      },
-      end: () => {
-        draft.remove();
-        const hit = nearestInput(rendered.layout, rendered.offsets, end.x, end.y, 18 / this.panZoom.current.scale);
-        if (!hit || !this.view) return;
-        this.callbacks.onVisualConnect(sourceExpr(this.view, node, port), targetRef(this.view, hit.node, hit.port), this.view.chip);
       },
     };
   }
@@ -321,6 +314,7 @@ export class SchematicPanel {
   }
 
   private onTap(target: Element): void {
+    if (this.visual) this.layer.select(target);
     const terminal = target.closest<SVGGElement>('.terminal.is-settable');
     const port = terminal ? this.settable.get(terminal.dataset.id?.slice(3) ?? '') : undefined;
     if (!terminal || !port || !this.inputsEditable) return;
@@ -372,6 +366,7 @@ export class SchematicPanel {
   private applyTransform(transform: Transform, animate: boolean): void {
     this.world.classList.toggle('animating', animate);
     this.world.style.transform = `translate(${transform.tx}px, ${transform.ty}px) scale(${transform.scale})`;
+    this.layer.effects.style.transform = this.world.style.transform;
     const grid = 22 * transform.scale;
     this.surface.style.backgroundSize = `${grid}px ${grid}px`;
     this.surface.style.backgroundPosition = `${transform.tx}px ${transform.ty}px`;
@@ -390,6 +385,12 @@ export class SchematicPanel {
 
   private onKey(event: KeyboardEvent): void {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (this.visual && this.layer.hasSelection && (event.key === 'Delete' || event.key === 'Backspace')) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.layer.deleteSelected();
+      return;
+    }
     const step = event.shiftKey ? 240 : 80;
     const moves: Record<string, () => void> = {
       h: () => this.panZoom.panBy(step, 0),

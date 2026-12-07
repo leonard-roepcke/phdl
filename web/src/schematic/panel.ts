@@ -10,6 +10,7 @@ import { createPalette, type PaletteChip, type PaletteItem } from '../visual/pal
 import { VisualLayer } from '../visual/layer';
 import type { RemoveTarget } from '../visual/remove';
 import { renderDefs, renderLayout, type TerminalElements, type WireElements } from './render';
+import { carriedOffsets, nodeIdentities } from './stable';
 import { fitTransform, PanZoom, type DragMove, type Transform } from './viewport';
 
 interface Rendered {
@@ -21,6 +22,8 @@ interface Rendered {
   groups: Map<string, SVGGElement>;
   wiresByNode: Map<string, PlacedWire[]>;
   offsets: Map<string, Offset>;
+  identities: Map<string, string>;
+  scope: string;
 }
 
 export interface SchematicCallbacks {
@@ -198,13 +201,18 @@ export class SchematicPanel {
   private rebuild(view: SchematicView, key: string): void {
     const layout = layoutView(view);
     const output = renderLayout(layout, (index) => view.edges[index]?.label);
+    const scope = `${view.path}|${view.chip}`;
+    const identities = nodeIdentities(view);
+    const edited = this.rendered?.scope === scope;
     clear(this.world);
     this.layer.select(null);
     this.world.append(output.wires, output.nodes);
-    this.world.classList.remove('enter');
-    void this.world.getBoundingClientRect();
-    this.world.classList.add('enter');
-    const arrangement = this.arrangements.get(view.chip) ?? new Map<string, Offset>();
+    if (!edited) {
+      this.world.classList.remove('enter');
+      void this.world.getBoundingClientRect();
+      this.world.classList.add('enter');
+    }
+    const arrangement = this.rendered && edited ? carriedOffsets(this.rendered, layout, identities) : (this.arrangements.get(view.chip) ?? new Map<string, Offset>());
     this.arrangements.set(view.chip, arrangement);
     this.rendered = {
       key,
@@ -215,11 +223,13 @@ export class SchematicPanel {
       groups: nodeGroups(output.nodes),
       wiresByNode: wiresByNode(layout),
       offsets: arrangement,
+      identities,
+      scope,
     };
     for (const id of arrangement.keys()) this.placeNode(id);
     this.closePopover();
     this.markSettable();
-    this.fit(false);
+    if (!edited) this.fit(false);
   }
 
   resetArrangement(): void {

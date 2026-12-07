@@ -7,7 +7,7 @@ description: Test a phdl change from the user's side in the real browser app (WA
 2. Start the dev server in the background: `cd web && npx vite --port 5199 --strictPort` (or set `APP_URL=https://leonard-roepcke.github.io/phdl/` to test the deployed site).
 3. Write a `.phdl` design that exercises the change to a scratch file.
 4. Drive the app: `node .claude/skills/real-app-test/drive.mjs <design.phdl> <TopChip> <clicks> <screenshot.png>`
-   - `<clicks>`: comma-separated terminal ids to click in order, e.g. `in:j,in:k,in:c,in:c` (single-bit inputs toggle on click). Use `css:<selector>` to click any element (e.g. `css:.gate-delay-toggle`, `css:button[title^="Step"]`) and `wait:<ms>` to pause.
+   - `<clicks>`: comma-separated terminal ids to click in order, e.g. `in:j,in:k,in:c,in:c` (single-bit inputs toggle on click). Use `css:<selector>` to click any element (e.g. `css:.gate-delay-toggle`, `css:button[title^="Step"]`) `wait:<ms>` to pause, `drag:<selector>=><selector>` (or `=>+dx:dy`) to drag, and `rects` to print every schematic block's screen position (use it before/after an edit to prove nothing moved).
    - It prints every terminal value (`in:x=…`, `out:y=…`) at the start and after each click.
 5. Check that the printed values are what a user expects, then Read the screenshot and look for visual problems (truncation, overlap, error banners).
 6. Stop the dev server.

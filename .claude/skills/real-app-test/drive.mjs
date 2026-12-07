@@ -45,14 +45,40 @@ function selectorFor(id) {
   return id.startsWith('css:') ? id.slice(4) : `.terminal[data-id="${id}"] .terminal-frame`;
 }
 
+async function centerOf(selector) {
+  const box = await evaluate(`(() => { const rect = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect(); return rect && [rect.x + rect.width / 2, rect.y + rect.height / 2]; })()`);
+  if (!box) throw new Error(`no element ${selector}`);
+  return box;
+}
+
+async function drag(spec) {
+  const [fromSelector, toSelector] = spec.split('=>');
+  const from = await centerOf(fromSelector);
+  const to = toSelector.startsWith('+') ? toSelector.slice(1).split(':').map((delta, i) => from[i] + Number(delta)) : await centerOf(toSelector);
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: from[0], y: from[1] });
+  await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: from[0], y: from[1], button: 'left', buttons: 1, clickCount: 1 });
+  for (let step = 1; step <= 12; step++) {
+    const x = from[0] + ((to[0] - from[0]) * step) / 12;
+    const y = from[1] + ((to[1] - from[1]) * step) / 12;
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'left', buttons: 1 });
+    await wait(16);
+  }
+  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: to[0], y: to[1], button: 'left', buttons: 0, clickCount: 1 });
+  await wait(1200);
+}
+
+const rects = () => evaluate(`[...document.querySelectorAll('.schematic-surface .node')].map((node) => { const rect = node.getBoundingClientRect(); return (node.dataset.id.includes(':') ? node.dataset.id : node.textContent.trim().slice(0, 10)) + '@' + Math.round(rect.x) + ',' + Math.round(rect.y); }).join(' ')`);
+
 async function click(id) {
   if (id.startsWith('wait:')) return wait(Number(id.slice(5)));
+  if (id.startsWith('drag:')) return drag(id.slice(5));
+  if (id === 'rects') return console.log('  rects:', await rects());
   const box = await evaluate(`(() => { const rect = document.querySelector(${JSON.stringify(selectorFor(id))})?.getBoundingClientRect(); return rect && [rect.x + rect.width / 2, rect.y + rect.height / 2]; })()`);
   if (!box) throw new Error(`no terminal ${id}`);
   for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
     await send('Input.dispatchMouseEvent', { type, x: box[0], y: box[1], button: 'left', clickCount: 1 });
   }
-  await wait(300);
+  await wait(600);
 }
 
 await send('Emulation.setDeviceMetricsOverride', { width: 1600, height: 1000, deviceScaleFactor: 1, mobile: false });

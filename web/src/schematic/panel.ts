@@ -26,8 +26,8 @@ export interface SchematicCallbacks {
   onNavigate(path: string): void;
   onInput(name: string, hexValue: string, width: number): void;
   onPickChip(name: string): void;
-  onVisualAdd(item: PaletteItem): void;
-  onVisualConnect(from: string | null, target: ConnectTarget | null): void;
+  onVisualAdd(item: PaletteItem, chip: string): void;
+  onVisualConnect(from: string | null, target: ConnectTarget | null, chip: string): void;
 }
 
 function structureKey(view: SchematicView): string {
@@ -72,6 +72,8 @@ export class SchematicPanel {
   private view: SchematicView | null = null;
   private visual = false;
   private palette: HTMLElement | null = null;
+  private paletteChips: PaletteChip[] = [];
+  private paletteFor = '';
   private settable = new Map<string, PortInfo>();
   private portValues = new Map<string, string | undefined>();
   private popover: InputPopover | null = null;
@@ -122,7 +124,6 @@ export class SchematicPanel {
     if (path === this.path) return;
     this.path = path;
     this.closePopover();
-    this.syncPalette();
     this.renderCrumbs();
     this.markSettable();
     this.callbacks.onNavigate(path);
@@ -147,6 +148,7 @@ export class SchematicPanel {
     }
     this.overlay.classList.remove('is-visible');
     this.view = view;
+    if (this.visual && view.chip !== this.paletteFor) this.renderPalette();
     const key = structureKey(view);
     if (this.rendered?.key !== key) this.rebuild(view, key);
     this.updateValues(view);
@@ -214,15 +216,20 @@ export class SchematicPanel {
 
   setVisual(enabled: boolean, chips: PaletteChip[]): void {
     this.visual = enabled;
+    this.paletteChips = chips;
     this.root.classList.toggle('is-visual', enabled);
-    this.palette?.remove();
-    this.palette = enabled ? createPalette(chips, (item) => this.callbacks.onVisualAdd(item)) : null;
-    if (this.palette) this.root.append(this.palette);
-    this.syncPalette();
+    this.renderPalette();
   }
 
-  private syncPalette(): void {
-    this.palette?.classList.toggle('is-hidden', this.path !== '');
+  private renderPalette(): void {
+    this.palette?.remove();
+    this.palette = null;
+    this.paletteFor = this.view?.chip ?? '';
+    if (!this.visual || !this.view) return;
+    const chip = this.view.chip;
+    const others = this.paletteChips.filter((candidate) => candidate.name !== chip);
+    this.palette = createPalette(others, (item) => this.callbacks.onVisualAdd(item, chip));
+    this.root.append(this.palette);
   }
 
   private grabNode(target: Element): DragMove | null {
@@ -230,7 +237,7 @@ export class SchematicPanel {
     const offsets = this.rendered?.offsets;
     if (!id || !offsets) return null;
     const port = target.closest<SVGElement>('.port-out')?.dataset.port;
-    if (this.visual && this.path === '' && port !== undefined) return this.drawWire(id, port);
+    if (this.visual && port !== undefined) return this.drawWire(id, port);
     const origin = offsets.get(id) ?? { x: 0, y: 0 };
     return {
       move: (dx, dy) => {
@@ -258,7 +265,7 @@ export class SchematicPanel {
         draft.remove();
         const hit = nearestInput(rendered.layout, rendered.offsets, end.x, end.y, 18 / this.panZoom.current.scale);
         if (!hit || !this.view) return;
-        this.callbacks.onVisualConnect(sourceExpr(this.view, node, port), targetRef(this.view, hit.node, hit.port));
+        this.callbacks.onVisualConnect(sourceExpr(this.view, node, port), targetRef(this.view, hit.node, hit.port), this.view.chip);
       },
     };
   }

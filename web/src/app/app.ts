@@ -79,8 +79,8 @@ export class App {
       onNavigate: (path) => this.onSchematicNavigate(path),
       onInput: (name, hex, width) => void this.engine?.setInput(name, hex, width),
       onPickChip: (name) => this.openChip(name),
-      onVisualAdd: (item) => this.onVisualAdd(item),
-      onVisualConnect: (from, target) => this.onVisualConnect(from, target),
+      onVisualAdd: (item, chip) => this.onVisualAdd(item, chip),
+      onVisualConnect: (from, target, chip) => this.onVisualConnect(from, target, chip),
     });
     this.docs = new DocsDrawer({
       onTry: (code) => this.trySnippet(code),
@@ -395,18 +395,17 @@ export class App {
   }
 
   private syncVisual(): void {
-    const top = this.design?.top;
-    const chips = (this.design?.chips ?? []).filter((chip) => chip.name !== top).map((chip) => ({ name: chip.name, inputs: chip.inputs.length }));
-    this.schematic.setVisual(this.visualEnabled && this.files.tab === 'design' && top !== undefined, chips);
+    const chips = (this.design?.chips ?? []).map((chip) => ({ name: chip.name, inputs: chip.inputs.length }));
+    this.schematic.setVisual(this.visualEnabled && this.files.tab === 'design' && this.design !== null, chips);
   }
 
-  private onVisualAdd(item: PaletteItem): void {
-    if (item.kind === 'input') this.applyVisualEdit((source, chip) => addInput(source, chip));
-    else if (item.kind === 'output') this.applyVisualEdit((source, chip) => addOutput(source, chip));
-    else this.applyVisualEdit((source, chip) => addPart(source, chip, item.callee, item.args));
+  private onVisualAdd(item: PaletteItem, chip: string): void {
+    if (item.kind === 'input') this.applyVisualEdit(chip, (source) => addInput(source, chip));
+    else if (item.kind === 'output') this.applyVisualEdit(chip, (source) => addOutput(source, chip));
+    else this.applyVisualEdit(chip, (source) => addPart(source, chip, item.callee, item.args));
   }
 
-  private onVisualConnect(from: string | null, target: ConnectTarget | null): void {
+  private onVisualConnect(from: string | null, target: ConnectTarget | null, chip: string): void {
     if (!from) {
       toast('This signal has no name yet', 'warning', 'Give it a name in the code first, e.g. x = a & b.');
       return;
@@ -415,13 +414,12 @@ export class App {
       toast('Can\'t connect to this input', 'warning', 'It belongs to an expression without a name; edit it in the code.');
       return;
     }
-    this.applyVisualEdit((source, chip) => connect(source, chip, from, target));
+    this.applyVisualEdit(chip, (source) => connect(source, chip, from, target));
   }
 
-  private applyVisualEdit(change: (source: string, chip: string) => EditResult): void {
-    const chip = this.design?.top;
-    if (!chip || this.files.tab !== 'design') return;
-    const result = change(this.editor.getSource(), chip);
+  private applyVisualEdit(chip: string, change: (source: string) => EditResult): void {
+    if (this.files.tab !== 'design' || !this.design?.chips.some((candidate) => candidate.name === chip)) return;
+    const result = change(this.editor.getSource());
     if (!result.ok) {
       toast('Can\'t change that visually', 'warning', result.error);
       return;

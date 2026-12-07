@@ -89,14 +89,16 @@ export class PanZoom {
     const target = event.button === 0 ? (event.target as Element) : null;
     const move = target ? this.grab(target) : null;
     this.drag = { pointerX: event.clientX, pointerY: event.clientY, origin: this.transform, target, moved: false, move };
-    this.surface.setPointerCapture(event.pointerId);
-    this.surface.classList.add(move ? 'is-dragging' : 'is-panning');
   }
 
   private onPointerMove(event: PointerEvent): void {
     if (!this.drag) return;
     const { origin, pointerX, pointerY } = this.drag;
     if (!this.drag.moved && Math.hypot(event.clientX - pointerX, event.clientY - pointerY) < TAP_SLOP) return;
+    if (!this.drag.moved) {
+      this.surface.setPointerCapture(event.pointerId);
+      this.surface.classList.add(this.drag.move ? 'is-dragging' : 'is-panning');
+    }
     this.drag.moved = true;
     if (this.drag.move) {
       this.drag.move.move((event.clientX - pointerX) / origin.scale, (event.clientY - pointerY) / origin.scale);

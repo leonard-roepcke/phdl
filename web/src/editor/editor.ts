@@ -25,7 +25,7 @@ export interface SourceEditor {
   getSource(): string;
   setSource(text: string): void;
   loadDocument(text: string): void;
-  showMessages(errors: SourceMessage[], warnings: SourceMessage[]): void;
+  showMessages(errors: SourceMessage[], warnings: SourceMessage[], infos?: SourceMessage[]): void;
   revealLine(line: number): void;
   setChipNames(names: string[]): void;
   focus(): void;
@@ -37,9 +37,10 @@ interface EditorOptions {
   onChange(source: string): void;
   onCompile(): void;
   onCursor(line: number, col: number): void;
+  onOpenChip(name: string): void;
 }
 
-function toDiagnostic(doc: Text, message: SourceMessage, severity: 'error' | 'warning'): Diagnostic {
+function toDiagnostic(doc: Text, message: SourceMessage, severity: 'error' | 'warning' | 'info'): Diagnostic {
   const lineNumber = Math.min(Math.max(1, message.line), doc.lines);
   const line = doc.line(lineNumber);
   const from = Math.min(line.from + Math.max(0, message.col - 1), line.to);
@@ -108,9 +109,22 @@ function listeners(options: EditorOptions): Extension {
   });
 }
 
+function chipOpener(options: EditorOptions, chipNames: () => string[]): Extension {
+  return EditorView.domEventHandlers({
+    dblclick(event, view) {
+      const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
+      const word = pos === null ? null : view.state.wordAt(pos);
+      const name = word ? view.state.sliceDoc(word.from, word.to) : '';
+      if (!chipNames().includes(name)) return false;
+      options.onOpenChip(name);
+      return false;
+    },
+  });
+}
+
 export function createEditor(options: EditorOptions): SourceEditor {
   let chipNames: string[] = [];
-  const extensions = [baseExtensions(options, () => chipNames), listeners(options)];
+  const extensions = [baseExtensions(options, () => chipNames), listeners(options), chipOpener(options, () => chipNames)];
   const view = new EditorView({
     parent: options.parent,
     state: EditorState.create({ doc: options.initial, extensions }),
@@ -126,11 +140,12 @@ export function createEditor(options: EditorOptions): SourceEditor {
       options.onChange(text);
       options.onCursor(1, 1);
     },
-    showMessages(errors, warnings) {
+    showMessages(errors, warnings, infos = []) {
       const doc = view.state.doc;
       const diagnostics = [
         ...errors.map((message) => toDiagnostic(doc, message, 'error')),
         ...warnings.map((message) => toDiagnostic(doc, message, 'warning')),
+        ...infos.map((message) => toDiagnostic(doc, message, 'info')),
       ];
       view.dispatch(setDiagnostics(view.state, diagnostics));
     },

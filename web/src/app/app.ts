@@ -3,8 +3,6 @@ import { startEngine } from '../engine/client';
 import { createEditor, type SourceEditor } from '../editor/editor';
 import { SchematicPanel } from '../schematic/panel';
 import { WaveformPanel } from '../waveform/panel';
-import { IoPanel } from '../panels/io-panel';
-import { ChipLibrary } from '../panels/chip-library';
 import { DocsDrawer } from '../docs/drawer';
 import { createTopbar, type Topbar } from '../ui/topbar';
 import { createStatusbar, type Statusbar } from '../ui/statusbar';
@@ -19,21 +17,16 @@ import { FileController } from '../files/controller';
 import type { Opened } from '../files/session';
 import { shareUrl, sourceFromHash } from './share';
 import { bindShortcuts } from './shortcuts';
-import { findInstancePath } from './chip-locator';
-import { PreviewEngine } from './preview';
+import { isTestFile, parseTests, type TestSuite } from '../testing/parse';
+import { runSuite, type SuiteResult } from '../testing/runner';
+import { testTemplate } from '../testing/template';
+import { definesChip, naturalTop, withoutTopDirective, withTopDirective } from './chip-locator';
 
 const COMPILE_DELAY_MS = 380;
 const WASM_URL = new URL('phdl_engine.wasm', document.baseURI).href;
 
 function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? '' : 's'}`;
-}
-
-function chipLine(source: string, chipName: string): number | null {
-  const lines = source.split('\n');
-  const pattern = new RegExp(`^\\s*chip\\s+${chipName}\\b`);
-  const index = lines.findIndex((line) => pattern.test(line));
-  return index >= 0 ? index + 1 : null;
 }
 
 export class App {
@@ -43,8 +36,6 @@ export class App {
   private readonly statusbar: Statusbar;
   private readonly schematic: SchematicPanel;
   private readonly waveform = new WaveformPanel();
-  private readonly io: IoPanel;
-  private readonly library: ChipLibrary;
   private readonly docs: DocsDrawer;
   private readonly help: Modal;
   private readonly welcome: Modal;
@@ -56,11 +47,10 @@ export class App {
   private compileSeq = 0;
   private oscillating = false;
   private readonly files: FileController;
-  private readonly preview = new PreviewEngine(WASM_URL);
-  private instancePaths = new Map<string, string | null>();
+  private simTop: string | null = null;
 
   constructor(mount: HTMLElement, sharedSource: string | null) {
-    this.files = new FileController({ load: (opened) => this.loadDocument(opened), currentSource: () => this.editor.getSource() }, DEFAULT_EXAMPLE.source);
+    this.files = new FileController({ load: (opened) => this.loadDocument(opened), currentSource: () => this.editor.getSource(), testTemplate: (name) => testTemplate(name, this.design) }, DEFAULT_EXAMPLE.source);
     this.topbar = createTopbar(this.files.menu.root, {
       onStep: () => this.step(1),
       onToggleRun: () => this.toggleRun(),
@@ -74,10 +64,8 @@ export class App {
     this.schematic = new SchematicPanel({
       onNavigate: (path) => this.onSchematicNavigate(path),
       onInput: (name, hex, width) => void this.engine?.setInput(name, hex, width),
-      onExitPreview: () => this.leavePreview(),
+      onBackToTop: () => this.openChip(null),
     });
-    this.io = new IoPanel({ onInput: (name, hex, width) => void this.engine?.setInput(name, hex, width) });
-    this.library = new ChipLibrary({ onOpen: (name) => void this.openChip(name), onJump: (name) => this.jumpToChip(name) });
     this.docs = new DocsDrawer({
       onTry: (code) => this.trySnippet(code),
       onCopied: () => toast('Snippet copied', 'success'),
@@ -88,8 +76,6 @@ export class App {
     this.shell = createShell({
       topbar: this.topbar.root,
       schematic: this.schematic.root,
-      io: this.io.root,
-      library: this.library.root,
       waveform: this.waveform.root,
       statusbar: this.statusbar.root,
     });
@@ -101,6 +87,7 @@ export class App {
       onChange: (source) => this.onSourceChange(source),
       onCompile: () => void this.compileNow(),
       onCursor: (line, col) => this.statusbar.setCursor(line, col),
+      onOpenChip: (name) => this.openChip(name),
     });
     this.shell.editorFile.textContent = opened.name;
     this.files.bindDropTarget(this.shell.editorHost);
@@ -178,15 +165,71 @@ export class App {
     this.compileTimer = null;
     if (!this.engine) return;
     const seq = ++this.compileSeq;
+    if (isTestFile(this.files.name)) {
+      await this.runTests(this.engine, seq);
+      return;
+    }
     const wasRunning = this.running;
     this.topbar.setStatus('busy', 'Compiling…');
     const started = performance.now();
-    const result = await this.engine.compile(this.editor.getSource());
+    const result = await this.compileSource(this.engine);
     if (seq !== this.compileSeq) return;
     this.applyCompile(result, performance.now() - started);
     if (result.ok) await this.ensureValidPath();
     if (result.ok && wasRunning) this.engine.run(this.speed);
     else this.setRunning(false);
+  }
+
+  private async runTests(engine: Engine, seq: number): Promise<void> {
+    if (this.running) this.toggleRun();
+    const suite = parseTests(this.editor.getSource());
+    const designSource = suite.design === null ? null : this.files.sourceOf(suite.design);
+    if (suite.design !== null && designSource === null) suite.errors.push({ line: suite.designLine, col: 1, msg: `no file named '${suite.design}' in your files` });
+    if (suite.errors.length > 0 || designSource === null) {
+      this.showTestProblems(suite);
+      return;
+    }
+    this.topbar.setStatus('busy', 'Running tests…');
+    const outcome = await runSuite(engine, designSource, suite);
+    if (seq !== this.compileSeq) return;
+    this.showTestResults(outcome);
+  }
+
+  private showTestProblems(suite: TestSuite): void {
+    this.editor.showMessages(suite.errors, []);
+    this.statusbar.setProblems(suite.errors.length, 0);
+    this.topbar.setStatus('error', plural(suite.errors.length, 'error'));
+  }
+
+  private showTestResults(outcome: SuiteResult): void {
+    const failures = outcome.results.flatMap((result) => (result.failure ? [result.failure] : []));
+    const passes = outcome.results.filter((result) => !result.failure).map((result) => ({ line: result.test.line, col: 1, msg: `✓ ${result.test.title} passed` }));
+    const total = outcome.results.length;
+    this.editor.showMessages(failures, [], passes);
+    this.statusbar.setProblems(failures.length, 0);
+    this.topbar.setStatus(failures.length > 0 ? 'error' : 'ok', `${total - failures.length}/${total} tests passed`);
+    this.shell.editorMeta.textContent = total === 0 ? 'No tests yet' : `${plural(total, 'test')} run`;
+    if (outcome.last) this.showTestedDesign(outcome.last);
+  }
+
+  private showTestedDesign(design: CompileSuccess): void {
+    this.design = design;
+    this.editor.setChipNames(design.chips.map((chip) => chip.name));
+    this.statusbar.setStats(design.stats);
+    this.topbar.setSimEnabled(true);
+    this.schematic.setStale(null);
+    this.schematic.setTopName(design.top);
+    this.schematic.setReturnTarget(null);
+    this.schematic.setSettableInputs(design.inputs.filter((port) => port.name !== design.clock));
+    this.schematic.navigate('');
+    this.engine?.watch('');
+  }
+
+  private async compileSource(engine: Engine): Promise<CompileResult> {
+    const source = this.editor.getSource();
+    if (this.simTop && !definesChip(source, this.simTop)) this.simTop = null;
+    if (!this.simTop) return engine.compile(source);
+    return withoutTopDirective(await engine.compile(withTopDirective(source, this.simTop)));
   }
 
   private async ensureValidPath(): Promise<void> {
@@ -218,11 +261,8 @@ export class App {
     this.shell.editorMeta.textContent = `Compiled in ${Math.max(1, Math.round(elapsedMs))} ms`;
     this.schematic.setStale(null);
     this.schematic.setTopName(result.top);
-    this.io.setDesign(result);
+    this.schematic.setReturnTarget(this.simTop ? naturalTop(this.editor.getSource()) : null);
     this.schematic.setSettableInputs(result.inputs.filter((port) => port.name !== result.clock));
-    this.instancePaths.clear();
-    if (this.schematic.isPreview) void this.refreshPreview();
-    this.library.setChips(result.chips, result.top);
     this.waveform.clear();
     this.setOscillating(false);
     this.engine?.watch(this.schematic.currentPath);
@@ -231,9 +271,7 @@ export class App {
   private onTick(event: TickEvent): void {
     this.topbar.setCycle(event.state.cycle);
     this.topbar.setHz(event.running ? formatHz(event.hz) : '—', event.running);
-    this.io.update(event.state.values);
-    if (!this.schematic.isPreview && (event.view || this.design)) this.schematic.setView(event.view);
-    if (!this.schematic.isPreview && event.view) this.library.setActive(event.view.chip);
+    if (event.view || this.design) this.schematic.setView(event.view);
     if (event.history) this.waveform.append(event.history);
     if (this.running && !event.running && event.state.oscillating) this.setRunning(false);
     this.setOscillating(event.state.oscillating);
@@ -279,7 +317,7 @@ export class App {
   }
 
   private loadDocument(opened: Opened): void {
-    this.schematic.leavePreview();
+    this.simTop = null;
     this.editor.loadDocument(opened.source);
     this.shell.editorFile.textContent = opened.name;
     this.schematic.navigate('');
@@ -297,69 +335,13 @@ export class App {
   }
 
   private onSchematicNavigate(path: string): void {
-    if (!this.schematic.isPreview) {
-      this.engine?.watch(path);
-      return;
-    }
-    void this.preview.view(path).then((view) => {
-      if (this.schematic.isPreview && this.schematic.currentPath === path) this.schematic.setView(view);
-    });
+    this.engine?.watch(path);
   }
 
-  private async openChip(name: string): Promise<void> {
-    if (!this.engine || !this.design) return;
-    const path = name === this.design.top ? '' : await this.instancePathOf(this.engine, name);
-    if (path === null) {
-      await this.showPreview(name);
-      return;
-    }
-    this.schematic.leavePreview();
-    this.schematic.navigate(path);
-  }
-
-  private async instancePathOf(engine: Engine, name: string): Promise<string | null> {
-    const cached = this.instancePaths.get(name);
-    if (cached !== undefined) return cached;
-    const path = await findInstancePath(engine, name);
-    this.instancePaths.set(name, path);
-    return path;
-  }
-
-  private async showPreview(name: string): Promise<void> {
-    const result = await this.preview.open(this.editor.getSource(), name);
-    if (!result.ok) {
-      toast(`Can't preview ${name}`, 'warning', result.errors[0]?.msg ?? 'The chip could not be elaborated on its own.');
-      return;
-    }
-    this.schematic.enterPreview(name);
-    this.library.setActive(name);
-    this.schematic.setView(await this.preview.view(''));
-  }
-
-  private async refreshPreview(): Promise<void> {
-    const name = this.schematic.previewChip;
-    const stillUnused = this.design?.chips.some((chip) => chip.name === name) && name !== this.design?.top;
-    if (!stillUnused) {
-      this.leavePreview();
-      return;
-    }
-    const result = await this.preview.open(this.editor.getSource(), name);
-    if (!result.ok) {
-      this.leavePreview();
-      return;
-    }
-    this.onSchematicNavigate(this.schematic.currentPath);
-  }
-
-  private leavePreview(): void {
-    this.schematic.leavePreview();
-    this.library.setActive('');
-  }
-
-  private jumpToChip(name: string): void {
-    const known = this.design?.chips.find((chip) => chip.name === name)?.line;
-    const line = known ?? chipLine(this.editor.getSource(), name);
-    if (line !== null) this.editor.revealLine(line);
+  private openChip(name: string | null): void {
+    this.simTop = name === null || name === naturalTop(this.editor.getSource()) ? null : name;
+    this.schematic.navigate('');
+    void this.compileNow();
   }
 
   private async share(): Promise<void> {

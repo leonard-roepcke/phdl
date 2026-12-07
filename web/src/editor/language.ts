@@ -1,7 +1,7 @@
 import { HighlightStyle, StreamLanguage, StringStream, type StreamParser } from '@codemirror/language';
 import { Tag, tags } from '@lezer/highlight';
 
-export const KEYWORDS = ['chip', 'for', 'in', 'if', 'elif', 'else', 'and', 'or', 'not', 'return', 'pass', 'assert'];
+export const KEYWORDS = ['chip', 'for', 'in', 'if', 'elif', 'else', 'and', 'or', 'not', 'return', 'pass', 'assert', 'test', 'use'];
 
 export const BUILTINS = [
   'nand', 'nor', 'and_', 'or_', 'xor', 'xnor', 'not_', 'buf',

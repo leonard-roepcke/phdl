@@ -11,6 +11,7 @@ import type { PhdlFile } from './store';
 export interface DocumentHost {
   load(opened: Opened): void;
   currentSource(): string;
+  testTemplate(designName: string): string;
 }
 
 const NEW_FILE_SOURCE = `# A new phdl design. The last chip in the file is the top chip.
@@ -28,6 +29,7 @@ export class FileController {
     this.session = new FileSession(starterSource);
     this.menu = createFileMenu({
       onNew: () => void this.newFile(),
+      onNewTest: () => void this.newTestFile(),
       onBrowse: () => this.browse(),
       onSave: () => this.save(),
       onRename: (name) => this.rename(name),
@@ -84,6 +86,19 @@ export class FileController {
     if (!(await this.leaveDraft())) return;
     this.show(this.session.create('untitled.phdl', NEW_FILE_SOURCE));
     requestAnimationFrame(() => this.menu.startRename());
+  }
+
+  async newTestFile(): Promise<void> {
+    const designName = this.session.name;
+    const template = this.host.testTemplate(designName);
+    if (!(await this.leaveDraft())) return;
+    this.show(this.session.create(designName.replace(/(\.test)?\.phdl$/i, '.test.phdl'), template));
+    toast('Test file created', 'success', 'Edit the values, then press Ctrl+Enter to run the tests.');
+  }
+
+  sourceOf(name: string): string | null {
+    const file = this.session.files.find((candidate) => candidate.name.toLowerCase() === name.toLowerCase());
+    return file?.source ?? null;
   }
 
   async openCopy(name: string, source: string, label: string): Promise<void> {

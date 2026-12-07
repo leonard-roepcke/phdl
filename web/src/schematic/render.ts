@@ -9,6 +9,8 @@ const INVERTED = new Set(['nand', 'nor', 'xnor', 'not']);
 
 export interface WireElements {
   group: SVGGElement;
+  paths: SVGPathElement[];
+  slice: SVGTextElement | null;
   label: SVGTextElement | null;
   labelBox: SVGRectElement | null;
 }
@@ -163,19 +165,15 @@ export function renderNode(node: PlacedNode): SVGGElement {
 export function renderWire(wire: PlacedWire, sliceLabel: string | undefined): WireElements {
   const bus = wire.width > 1;
   const group = svg('g', { class: `wire ${bus ? 'is-bus' : 'is-bit'}${wire.back ? ' is-back' : ''}`, 'data-index': wire.index });
-  group.append(
-    svg('path', { class: 'wire-halo', d: wire.d }),
-    svg('path', { class: 'wire-core', d: wire.d }),
-    svg('path', { class: 'wire-flow', d: wire.d }),
-  );
-  if (sliceLabel) {
-    group.append(textNode(sliceLabel, { class: 'wire-slice', x: wire.end.cx - 10, y: wire.end.cy - 6, 'text-anchor': 'end' }));
-  }
-  if (!bus || !wire.showValue) return { group, label: null, labelBox: null };
+  const paths = ['wire-halo', 'wire-core', 'wire-flow'].map((name) => svg('path', { class: name, d: wire.d }));
+  group.append(...paths);
+  const slice = sliceLabel ? textNode(sliceLabel, { class: 'wire-slice', x: wire.end.cx - 10, y: wire.end.cy - 6, 'text-anchor': 'end' }) : null;
+  if (slice) group.append(slice);
+  if (!bus || !wire.showValue) return { group, paths, slice, label: null, labelBox: null };
   const labelBox = svg('rect', { class: 'wire-label-box', x: wire.start.cx + 8, y: wire.start.cy - 19, height: 15, rx: 4, width: 30 });
   const label = textNode('', { class: 'wire-label', x: wire.start.cx + 13, y: wire.start.cy - 8 });
   group.append(labelBox, label);
-  return { group, label, labelBox };
+  return { group, paths, slice, label, labelBox };
 }
 
 export function renderDefs(): SVGDefsElement {

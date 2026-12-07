@@ -3,25 +3,27 @@ import { clear, el, icon, svg } from '../util/dom';
 import { createInputPopover, type InputPopover } from './input-popover';
 import { formatHex, isHigh, parseHex } from '../util/hex';
 import { ICONS } from '../ui/icons';
-import { layoutView, type Layout } from './layout';
+import { layoutView, type Layout, type PlacedNode, type PlacedWire } from './layout';
+import { contentBox, movedWirePath, snapped, type Offset } from './arrange';
 import { renderDefs, renderLayout, type TerminalElements, type WireElements } from './render';
-import { fitTransform, PanZoom, type Transform } from './viewport';
+import { fitTransform, PanZoom, type DragMove, type Transform } from './viewport';
 
 interface Rendered {
   key: string;
   layout: Layout;
   wires: Map<number, WireElements>;
   terminals: Map<string, TerminalElements>;
-  links: Map<string, { wires: number[]; nodes: string[] }>;
+  nodes: Map<string, PlacedNode>;
+  groups: Map<string, SVGGElement>;
+  wiresByNode: Map<string, PlacedWire[]>;
+  offsets: Map<string, Offset>;
 }
 
 export interface SchematicCallbacks {
   onNavigate(path: string): void;
   onInput(name: string, hexValue: string, width: number): void;
-  onExitPreview(): void;
+  onBackToTop(): void;
 }
-
-export type SchematicMode = 'design' | 'preview';
 
 function structureKey(view: SchematicView): string {
   const nodes = view.nodes.map((node) => `${node.id}:${node.kind}:${node.inputs.length}/${node.outputs.length}`).join(',');
@@ -30,23 +32,18 @@ function structureKey(view: SchematicView): string {
   return `${view.path}|${view.chip}|${ports}|${nodes}|${edges}`;
 }
 
-function endpointId(end: { node: string; port: string }): string {
-  return end.node === 'in' || end.node === 'out' ? `${end.node}:${end.port}` : end.node;
+function wiresByNode(layout: Layout): Map<string, PlacedWire[]> {
+  const result = new Map<string, PlacedWire[]>();
+  for (const wire of layout.wires) {
+    for (const id of new Set([wire.from, wire.to])) result.set(id, [...(result.get(id) ?? []), wire]);
+  }
+  return result;
 }
 
-function linksOf(view: SchematicView): Map<string, { wires: number[]; nodes: string[] }> {
-  const links = new Map<string, { wires: number[]; nodes: string[] }>();
-  const add = (id: string, wire: number, other: string) => {
-    const entry = links.get(id) ?? { wires: [], nodes: [] };
-    links.set(id, { wires: [...entry.wires, wire], nodes: [...entry.nodes, other] });
-  };
-  view.edges.forEach((edge, index) => {
-    const from = endpointId(edge.from);
-    const to = endpointId(edge.to);
-    add(from, index, to);
-    add(to, index, from);
-  });
-  return links;
+function nodeGroups(layer: SVGGElement): Map<string, SVGGElement> {
+  const groups = new Map<string, SVGGElement>();
+  layer.querySelectorAll<SVGGElement>(':scope > .node').forEach((group) => groups.set(group.dataset.id ?? '', group));
+  return groups;
 }
 
 function labelWidth(text: string): number {
@@ -66,11 +63,11 @@ export class SchematicPanel {
   private rendered: Rendered | null = null;
   private path = '';
   private topName = 'top';
-  private mode: SchematicMode = 'design';
-  private previewName = '';
+  private returnTo: string | null = null;
   private settable = new Map<string, PortInfo>();
   private portValues = new Map<string, string | undefined>();
   private popover: InputPopover | null = null;
+  private arrangements = new Map<string, Map<string, Offset>>();
 
   constructor(private readonly callbacks: SchematicCallbacks) {
     this.world = svg('g', { class: 'world' });
@@ -87,13 +84,11 @@ export class SchematicPanel {
       this.overlay,
       this.banner,
     ]);
-    this.panZoom = new PanZoom(this.surface, (transform, animate) => this.applyTransform(transform, animate), (target) => this.onTap(target));
+    this.panZoom = new PanZoom(this.surface, (transform, animate) => this.applyTransform(transform, animate), (target) => this.onTap(target), (target) => this.grabNode(target));
     document.addEventListener('pointerdown', (event) => {
       if (this.popover && !this.popover.root.contains(event.target as Node) && !(event.target as Element).closest?.('.terminal.is-settable')) this.closePopover();
     });
     this.surface.addEventListener('dblclick', (event) => this.onDoubleClick(event));
-    this.world.addEventListener('pointerover', (event) => this.focusNode(event.target));
-    this.world.addEventListener('pointerleave', () => this.focusNode(null));
     new ResizeObserver(() => this.refitIfUntouched()).observe(this.surface);
     this.showEmpty('Compile a design to see its schematic', 'The top chip is the last chip in the file, or the one named in a “# top: Name” comment.');
     this.renderCrumbs();
@@ -101,14 +96,6 @@ export class SchematicPanel {
 
   get currentPath(): string {
     return this.path;
-  }
-
-  get previewChip(): string {
-    return this.previewName;
-  }
-
-  get isPreview(): boolean {
-    return this.mode === 'preview';
   }
 
   setTopName(name: string): void {
@@ -131,22 +118,9 @@ export class SchematicPanel {
     this.callbacks.onNavigate(path);
   }
 
-  enterPreview(chipName: string): void {
-    this.mode = 'preview';
-    this.previewName = chipName;
-    this.path = '';
-    this.closePopover();
-    this.root.classList.add('is-preview');
+  setReturnTarget(chipName: string | null): void {
+    this.returnTo = chipName;
     this.renderCrumbs();
-  }
-
-  leavePreview(): void {
-    if (this.mode !== 'preview') return;
-    this.mode = 'design';
-    this.root.classList.remove('is-preview');
-    this.path = '';
-    this.renderCrumbs();
-    this.callbacks.onNavigate('');
   }
 
   closePopover(): boolean {
@@ -177,7 +151,9 @@ export class SchematicPanel {
     if (!this.rendered) return;
     const box = this.surface.getBoundingClientRect();
     if (box.width < 10 || box.height < 10) return;
-    this.panZoom.set(fitTransform(this.rendered.layout.width, this.rendered.layout.height, box.width, box.height), animate);
+    const content = contentBox(this.rendered.layout, this.rendered.offsets);
+    const transform = fitTransform(content.width, content.height, box.width, box.height);
+    this.panZoom.set({ ...transform, tx: transform.tx - content.left * transform.scale, ty: transform.ty - content.top * transform.scale }, animate);
     this.surface.dataset.fitted = 'true';
   }
 
@@ -199,10 +175,60 @@ export class SchematicPanel {
     this.world.classList.remove('enter');
     void this.world.getBoundingClientRect();
     this.world.classList.add('enter');
-    this.rendered = { key, layout, wires: output.wireElements, terminals: output.terminals, links: linksOf(view) };
+    const arrangement = this.arrangements.get(view.chip) ?? new Map<string, Offset>();
+    this.arrangements.set(view.chip, arrangement);
+    this.rendered = {
+      key,
+      layout,
+      wires: output.wireElements,
+      terminals: output.terminals,
+      nodes: new Map(layout.nodes.map((node) => [node.id, node])),
+      groups: nodeGroups(output.nodes),
+      wiresByNode: wiresByNode(layout),
+      offsets: arrangement,
+    };
+    for (const id of arrangement.keys()) this.placeNode(id);
     this.closePopover();
     this.markSettable();
     this.fit(false);
+  }
+
+  resetArrangement(): void {
+    if (!this.rendered) return;
+    const ids = [...this.rendered.offsets.keys()];
+    this.rendered.offsets.clear();
+    ids.forEach((id) => this.placeNode(id));
+    this.fit();
+  }
+
+  private grabNode(target: Element): DragMove | null {
+    const id = target.closest<SVGGElement>('.node')?.dataset.id;
+    const offsets = this.rendered?.offsets;
+    if (!id || !offsets) return null;
+    const origin = offsets.get(id) ?? { x: 0, y: 0 };
+    return (dx, dy) => {
+      offsets.set(id, snapped({ x: origin.x + dx, y: origin.y + dy }));
+      this.placeNode(id);
+      if (this.popover) this.placePopover();
+    };
+  }
+
+  private placeNode(id: string): void {
+    if (!this.rendered) return;
+    const { groups, offsets, wiresByNode: attached, nodes, wires } = this.rendered;
+    const offset = offsets.get(id) ?? { x: 0, y: 0 };
+    groups.get(id)?.setAttribute('transform', `translate(${offset.x} ${offset.y})`);
+    for (const wire of attached.get(id) ?? []) {
+      const elements = wires.get(wire.index);
+      if (!elements) continue;
+      const path = movedWirePath(wire, nodes, offsets);
+      elements.paths.forEach((element) => element.setAttribute('d', path));
+      const from = offsets.get(wire.from) ?? { x: 0, y: 0 };
+      const to = offsets.get(wire.to) ?? { x: 0, y: 0 };
+      elements.label?.setAttribute('transform', `translate(${from.x} ${from.y})`);
+      elements.labelBox?.setAttribute('transform', `translate(${from.x} ${from.y})`);
+      elements.slice?.setAttribute('transform', `translate(${to.x} ${to.y})`);
+    }
   }
 
   private updateValues(view: SchematicView): void {
@@ -224,7 +250,7 @@ export class SchematicPanel {
   }
 
   private get inputsEditable(): boolean {
-    return this.mode === 'design' && this.path === '';
+    return this.path === '';
   }
 
   private markSettable(): void {
@@ -301,17 +327,6 @@ export class SchematicPanel {
     if (this.surface.dataset.fitted !== 'false') this.fit(false);
   }
 
-  private focusNode(target: EventTarget | null): void {
-    const node = target instanceof Element ? target.closest<SVGGElement>('.node') : null;
-    const id = node?.dataset.id;
-    const link = id ? this.rendered?.links.get(id) : undefined;
-    this.world.querySelectorAll('.is-focus').forEach((element) => element.classList.remove('is-focus'));
-    this.world.classList.toggle('has-focus', link !== undefined);
-    if (!link || !id) return;
-    link.wires.forEach((index) => this.rendered?.wires.get(index)?.group.classList.add('is-focus'));
-    [id, ...link.nodes].forEach((nodeId) => this.world.querySelector(`.node[data-id="${CSS.escape(nodeId)}"]`)?.classList.add('is-focus'));
-  }
-
   private onDoubleClick(event: MouseEvent): void {
     const chip = (event.target as Element).closest<SVGGElement>('.node-chip');
     const path = chip?.dataset.path;
@@ -324,21 +339,17 @@ export class SchematicPanel {
 
   private renderCrumbs(): void {
     const parts = this.path === '' ? [] : this.path.split('/');
-    const rootName = this.mode === 'preview' ? this.previewName : this.topName;
-    const items: Node[] = [this.crumb(rootName, '', parts.length === 0, true)];
+    const items: Node[] = [this.crumb(this.topName, '', parts.length === 0, true)];
     parts.forEach((part, i) => {
       items.push(icon(ICONS.chevronRight, 'crumb-sep'));
       items.push(this.crumb(part, parts.slice(0, i + 1).join('/'), i === parts.length - 1, false));
     });
-    if (this.mode === 'preview') items.push(...this.previewBadge());
+    if (this.returnTo) items.push(this.backButton(this.returnTo));
     this.crumbs.replaceChildren(...items);
   }
 
-  private previewBadge(): HTMLElement[] {
-    return [
-      el('span', { class: 'preview-badge', title: 'This chip is not instantiated by the top chip, so it is shown on its own with all inputs at 0.' }, [icon(ICONS.eye), el('span', { text: 'Preview · not used in design' })]),
-      el('button', { class: 'preview-back', on: { click: () => this.callbacks.onExitPreview() } }, [icon(ICONS.arrowLeft), el('span', { text: `Back to ${this.topName}` })]),
-    ];
+  private backButton(chipName: string): HTMLElement {
+    return el('button', { class: 'crumb crumb-back', title: `Simulate ${chipName} again`, on: { click: () => this.callbacks.onBackToTop() } }, [icon(ICONS.arrowLeft), el('span', { text: chipName })]);
   }
 
   private crumb(label: string, path: string, current: boolean, root: boolean): HTMLElement {
@@ -362,6 +373,7 @@ export class SchematicPanel {
       button(ICONS.plus, 'Zoom in', () => this.panZoom.zoomBy(1.25)),
       el('span', { class: 'divider-v' }),
       button(ICONS.fit, 'Fit to view (F)', () => this.fit()),
+      button(ICONS.reset, 'Reset node positions', () => this.resetArrangement()),
     ]);
   }
 }

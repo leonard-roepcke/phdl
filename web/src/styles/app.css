@@ -320,6 +320,10 @@ body.is-ready .app {
   padding: 8px;
 }
 
+.editor-resizer-stacked {
+  display: none;
+}
+
 .panel {
   position: relative;
   background: var(--bg-1);
@@ -424,12 +428,6 @@ body.is-ready .app {
   display: grid;
   grid-template-rows: minmax(0, 1fr) 8px var(--wave-height);
   min-width: 0;
-  min-height: 0;
-}
-
-.right-top {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 8px var(--sidebar-width);
   min-height: 0;
 }
 
@@ -631,6 +629,59 @@ body.is-resizing-y * {
   }
 
   .sb-stats .sb-stat:nth-child(n + 4) {
+    display: none;
+  }
+}
+
+@media (max-width: 1100px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: var(--editor-height) 8px minmax(0, 1fr);
+  }
+
+  .editor-resizer-side {
+    display: none;
+  }
+
+  .editor-resizer-stacked {
+    display: block;
+  }
+
+  .topbar {
+    gap: 10px;
+    padding: 0 8px;
+  }
+
+  .brand-name,
+  .topbar-left > .divider-v {
+    display: none;
+  }
+
+  .status-pill {
+    max-width: 120px;
+  }
+
+  .speed-slider {
+    width: 64px;
+  }
+
+  .speed-value {
+    width: 44px;
+  }
+
+  .meter {
+    min-width: 60px;
+  }
+
+  .sb-stats {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .status-pill,
+  .speed .icon,
+  .meters {
     display: none;
   }
 }

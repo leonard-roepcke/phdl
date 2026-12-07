@@ -24,6 +24,11 @@ export interface PlacedNode {
 
 export interface PlacedWire {
   index: number;
+  from: string;
+  fromPort: string;
+  to: string;
+  toPort: string;
+  floor: number;
   d: string;
   start: { cx: number; cy: number };
   end: { cx: number; cy: number };
@@ -354,7 +359,7 @@ function verticalPositions(columns: GraphNode[][], edges: GraphEdge[]): Map<stri
   return new Map([...tops].map(([id, top]) => [id, top - minTop + MARGIN]));
 }
 
-function wirePath(start: { cx: number; cy: number }, end: { cx: number; cy: number }, floor: number): string {
+export function wirePath(start: { cx: number; cy: number }, end: { cx: number; cy: number }, floor: number): string {
   if (end.cx > start.cx + 10) {
     const bend = Math.max(36, (end.cx - start.cx) * 0.5);
     return `M${start.cx},${start.cy} C${start.cx + bend},${start.cy} ${end.cx - bend},${end.cy} ${end.cx},${end.cy}`;
@@ -368,7 +373,7 @@ function wirePath(start: { cx: number; cy: number }, end: { cx: number; cy: numb
   ].join(' ');
 }
 
-function findPort(ports: PlacedPort[], name: string): PlacedPort | undefined {
+export function findPort(ports: PlacedPort[], name: string): PlacedPort | undefined {
   return ports.find((port) => port.name === name) ?? ports[0];
 }
 
@@ -387,7 +392,7 @@ function routeWires(edges: GraphEdge[], placed: Map<string, PlacedNode>): Placed
     const sourceKey = `${edge.from}.${edge.fromPort}`;
     const showValue = !seenSources.has(sourceKey);
     seenSources.add(sourceKey);
-    return [{ index: edge.index, d: wirePath(start, end, floor), start, end, width: edge.width, back, showValue }];
+    return [{ index: edge.index, from: edge.from, fromPort: edge.fromPort, to: edge.to, toPort: edge.toPort, floor, d: wirePath(start, end, floor), start, end, width: edge.width, back, showValue }];
   });
 }
 

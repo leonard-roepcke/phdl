@@ -1,25 +1,32 @@
-import type { Engine, SchematicView } from '../engine/types';
+import type { CompileResult, SourceMessage } from '../engine/types';
 
-const MAX_VIEWS = 600;
+const TOP_DIRECTIVE = /^\s*#\s*top:\s*(\w+)/m;
+const CHIP_HEADER = /^\s*chip\s+(\w+)/gm;
 
-function childPaths(view: SchematicView): { chip: string; path: string }[] {
-  return view.nodes
-    .filter((node) => node.kind === 'chip' && typeof node.path === 'string' && typeof node.chip === 'string')
-    .map((node) => ({ chip: node.chip as string, path: node.path as string }));
+export function naturalTop(source: string): string | null {
+  const directive = TOP_DIRECTIVE.exec(source);
+  if (directive) return directive[1];
+  const headers = [...source.matchAll(CHIP_HEADER)];
+  return headers.at(-1)?.[1] ?? null;
 }
 
-export async function findInstancePath(engine: Engine, chipName: string): Promise<string | null> {
-  const queue = [''];
-  for (let visited = 0; queue.length > 0 && visited < MAX_VIEWS; visited++) {
-    const view = await engine.view(queue.shift() ?? '');
-    const children = view ? childPaths(view) : [];
-    const match = children.find((child) => child.chip === chipName);
-    if (match) return match.path;
-    queue.push(...children.map((child) => child.path));
-  }
-  return null;
+export function definesChip(source: string, chipName: string): boolean {
+  return [...source.matchAll(CHIP_HEADER)].some((header) => header[1] === chipName);
 }
 
 export function withTopDirective(source: string, chipName: string): string {
   return `# top: ${chipName}\n${source}`;
+}
+
+function unshift(message: SourceMessage): SourceMessage {
+  return { ...message, line: Math.max(1, message.line - 1) };
+}
+
+export function withoutTopDirective(result: CompileResult): CompileResult {
+  if (!result.ok) return { ...result, errors: result.errors.map(unshift), warnings: result.warnings?.map(unshift) };
+  return {
+    ...result,
+    warnings: result.warnings.map(unshift),
+    chips: result.chips.map((chip) => (chip.line === undefined ? chip : { ...chip, line: chip.line - 1 })),
+  };
 }

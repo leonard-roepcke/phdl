@@ -6,8 +6,6 @@ import { loadLayout, saveLayout } from './storage';
 export interface ShellParts {
   topbar: HTMLElement;
   schematic: HTMLElement;
-  io: HTMLElement;
-  library: HTMLElement;
   waveform: HTMLElement;
   statusbar: HTMLElement;
 }
@@ -17,35 +15,13 @@ export interface Shell {
   editorHost: HTMLElement;
   editorMeta: HTMLElement;
   editorFile: HTMLElement;
-  selectTab(name: 'io' | 'chips'): void;
 }
 
 const DEFAULTS = {
   editor: Math.round(Math.min(520, Math.max(380, window.innerWidth * 0.32))),
-  sidebar: window.innerWidth < 1400 ? 264 : 296,
+  editorHeight: Math.round(Math.min(420, Math.max(220, window.innerHeight * 0.34))),
   wave: Math.round(Math.min(260, Math.max(180, window.innerHeight * 0.24))),
 };
-
-function sidebar(parts: ShellParts): { root: HTMLElement; select(name: 'io' | 'chips'): void } {
-  const panes = { io: el('div', { class: 'side-pane is-active' }, [parts.io]), chips: el('div', { class: 'side-pane' }, [parts.library]) };
-  const tabs = {
-    io: el('button', { class: 'side-tab is-active' }, [icon(ICONS.io), el('span', { text: 'I/O' })]),
-    chips: el('button', { class: 'side-tab' }, [icon(ICONS.chip), el('span', { text: 'Chips' })]),
-  };
-  const select = (name: 'io' | 'chips') => {
-    (Object.keys(panes) as ('io' | 'chips')[]).forEach((key) => {
-      panes[key].classList.toggle('is-active', key === name);
-      tabs[key].classList.toggle('is-active', key === name);
-    });
-  };
-  tabs.io.addEventListener('click', () => select('io'));
-  tabs.chips.addEventListener('click', () => select('chips'));
-  const root = el('aside', { class: 'panel sidebar' }, [
-    el('div', { class: 'side-tabs' }, [tabs.io, tabs.chips]),
-    el('div', { class: 'side-body' }, [panes.io, panes.chips]),
-  ]);
-  return { root, select };
-}
 
 function persistingSetter(root: HTMLElement, key: keyof typeof DEFAULTS, cssVar: string, layout: Record<string, number>) {
   return (size: number) => {
@@ -68,16 +44,15 @@ export function createShell(parts: ShellParts): Shell {
     ]),
     editorHost,
   ]);
-  const side = sidebar(parts);
   const workspace = el('main', { class: 'workspace' });
   const root = el('div', { class: 'app' }, [parts.topbar, workspace, parts.statusbar]);
   const right = el('div', { class: 'right' });
-  const rightTop = el('div', { class: 'right-top' });
   const editorResizer = createResizer({ axis: 'x', min: 340, max: () => window.innerWidth * 0.6, initial: layout.editor, onResize: persistingSetter(root, 'editor', '--editor-width', layout) });
-  const sideResizer = createResizer({ axis: 'x', min: 240, max: () => 460, initial: layout.sidebar, invert: true, onResize: persistingSetter(root, 'sidebar', '--sidebar-width', layout) });
+  const editorResizerStacked = createResizer({ axis: 'y', min: 140, max: () => window.innerHeight * 0.6, initial: layout.editorHeight, onResize: persistingSetter(root, 'editorHeight', '--editor-height', layout) });
+  editorResizer.classList.add('editor-resizer-side');
+  editorResizerStacked.classList.add('editor-resizer-stacked');
   const waveResizer = createResizer({ axis: 'y', min: 120, max: () => window.innerHeight * 0.6, initial: layout.wave, invert: true, onResize: persistingSetter(root, 'wave', '--wave-height', layout) });
-  rightTop.append(parts.schematic, sideResizer, side.root);
-  right.append(rightTop, waveResizer, parts.waveform);
-  workspace.append(editorPane, editorResizer, right);
-  return { root, editorHost, editorMeta, editorFile, selectTab: side.select };
+  right.append(parts.schematic, waveResizer, parts.waveform);
+  workspace.append(editorPane, editorResizer, editorResizerStacked, right);
+  return { root, editorHost, editorMeta, editorFile };
 }

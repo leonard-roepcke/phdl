@@ -101,6 +101,22 @@ export const DOC_SECTIONS: DocSection[] = [
     ],
   },
   {
+    id: 'testing',
+    title: 'Tests',
+    lead: 'A test file sets inputs, advances the clock and asserts outputs of any chip in a design.',
+    blocks: [
+      { type: 'text', html: 'Test files end in <code>.test.phdl</code>. Create one from the file menu with <b>New test file</b>; it is prefilled for the current design. The first line names the design file with <code>use</code>. Tests rerun as you type, or with <kbd>Ctrl</kbd> <kbd>Enter</kbd>. Failures show up on their line, and the schematic shows the state of the first failing test.' },
+      { type: 'code', code: 'use "starter.phdl"\n\ntest FullAdder "1 + 1 carries":\n    a = 1, b = 1, cin = 0\n    assert sum == 0, cout == 1\n\ntest Top "counter counts":\n    step 3\n    assert ticks == 3' },
+      { type: 'table', rows: [
+        ['test Chip "name":', 'start a test; each one begins from a fresh simulation of Chip'],
+        ['a = 5, b = 0x3', 'set inputs (decimal, 0x, 0b, true/false)'],
+        ['step · step N', 'advance the clock by 1 or N cycles'],
+        ['reset', 'reset all registers'],
+        ['assert out == 7 · assert out != 0', 'check an output; several separated by commas'],
+      ] },
+    ],
+  },
+  {
     id: 'shortcuts',
     title: 'Shortcuts',
     lead: 'Keep your hands on the keyboard.',

@@ -93,80 +93,15 @@
   justify-content: flex-start;
 }
 
-.preview-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 22px;
-  margin-left: 6px;
-  padding: 0 9px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 600;
-  white-space: nowrap;
-  color: var(--warning);
-  background: var(--warning-soft);
-  box-shadow: 0 0 0 1px rgba(245, 181, 68, 0.25) inset;
+.schematic-surface .node {
+  cursor: move;
 }
 
-.preview-back {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 26px;
-  margin-left: 4px;
-  padding: 0 10px;
-  border-radius: 7px;
-  font-size: 11.5px;
-  font-weight: 500;
-  white-space: nowrap;
-  color: var(--accent-strong);
-  transition: background 0.15s, color 0.15s;
+.schematic-surface.is-dragging,
+.schematic-surface.is-dragging .node {
+  cursor: grabbing;
 }
 
-.preview-back:hover {
-  background: var(--accent-soft);
-  color: var(--text-0);
-}
-
-.schematic.is-preview .schematic-surface {
-  box-shadow: 0 0 0 1px rgba(245, 181, 68, 0.22) inset;
-}
-
-.lib-item {
-  cursor: pointer;
-  outline: none;
-}
-
-.lib-item:focus-visible {
-  border-color: var(--border-focus);
-}
-
-.lib-item.is-active {
-  background: var(--accent-soft);
-  border-color: rgba(124, 140, 255, 0.28);
-}
-
-.lib-code {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  margin: -3px -4px -3px 0;
-  border-radius: 6px;
-  color: var(--text-4);
-  opacity: 0;
-  transition: opacity 0.12s, background 0.12s, color 0.12s;
-}
-
-.lib-item:hover .lib-code,
-.lib-item:focus-within .lib-code,
-.lib-item.is-active .lib-code {
-  opacity: 1;
-}
-
-.lib-code:hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--text-0);
+.schematic-surface.is-dragging .world {
+  user-select: none;
 }

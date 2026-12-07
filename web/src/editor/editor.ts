@@ -24,6 +24,7 @@ export interface SourceEditor {
   readonly view: EditorView;
   getSource(): string;
   setSource(text: string): void;
+  loadDocument(text: string): void;
   showMessages(errors: SourceMessage[], warnings: SourceMessage[]): void;
   revealLine(line: number): void;
   setChipNames(names: string[]): void;
@@ -109,18 +110,21 @@ function listeners(options: EditorOptions): Extension {
 
 export function createEditor(options: EditorOptions): SourceEditor {
   let chipNames: string[] = [];
+  const extensions = [baseExtensions(options, () => chipNames), listeners(options)];
   const view = new EditorView({
     parent: options.parent,
-    state: EditorState.create({
-      doc: options.initial,
-      extensions: [baseExtensions(options, () => chipNames), listeners(options)],
-    }),
+    state: EditorState.create({ doc: options.initial, extensions }),
   });
   return {
     view,
     getSource: () => view.state.doc.toString(),
     setSource(text) {
       view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text }, selection: { anchor: 0 }, scrollIntoView: true });
+    },
+    loadDocument(text) {
+      view.setState(EditorState.create({ doc: text, extensions }));
+      options.onChange(text);
+      options.onCursor(1, 1);
     },
     showMessages(errors, warnings) {
       const doc = view.state.doc;

@@ -9,13 +9,13 @@ import './styles/base.css';
 import './styles/app.css';
 import './styles/panels.css';
 import './styles/overlays.css';
-import { App, initialSource } from './app/app';
+import './styles/files.css';
+import { App, sharedSource } from './app/app';
 
 async function boot(): Promise<void> {
   const mount = document.getElementById('app');
   if (!mount) return;
-  const { source, title } = await initialSource();
-  const app = new App(mount, source, title);
+  const app = new App(mount, await sharedSource());
   await app.start();
   document.body.classList.add('is-ready');
 }

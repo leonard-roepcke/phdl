@@ -25,9 +25,19 @@ function titleOf(path: string, comments: string[]): string {
   return base.replace(/^\d+[-_]/, '').replace(/[-_]+/g, ' ');
 }
 
+function firstParagraph(lines: string[]): string[] {
+  const start = lines.findIndex((line) => line.length > 0 && !/^top:/.test(line));
+  if (start < 0) return [];
+  const rest = lines.slice(start);
+  const end = rest.findIndex((line) => line.length === 0);
+  return end < 0 ? rest : rest.slice(0, end);
+}
+
 function descriptionOf(comments: string[]): string {
-  const text = comments.slice(1).find((line) => line.length > 0 && !/^top:/.test(line)) ?? '';
-  return text.length > 90 ? text.slice(0, 88).replace(/\s+\S*$/, '') + '…' : text;
+  const text = firstParagraph(comments.slice(1)).join(' ');
+  const sentence = /^.{40,140}?[.:](\s|$)/.exec(text)?.[0].trim().replace(/:$/, '.');
+  if (sentence) return sentence;
+  return text.length > 120 ? text.slice(0, 118).replace(/\s+\S*$/, '') + '…' : text;
 }
 
 const fileExamples: Example[] = Object.entries(files)

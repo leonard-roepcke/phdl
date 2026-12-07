@@ -16,6 +16,7 @@ export interface Shell {
   root: HTMLElement;
   editorHost: HTMLElement;
   editorMeta: HTMLElement;
+  editorFile: HTMLElement;
   selectTab(name: 'io' | 'chips'): void;
 }
 
@@ -57,10 +58,11 @@ function persistingSetter(root: HTMLElement, key: keyof typeof DEFAULTS, cssVar:
 export function createShell(parts: ShellParts): Shell {
   const layout = { ...DEFAULTS, ...loadLayout() };
   const editorHost = el('div', { class: 'editor-host' });
-  const editorMeta = el('span', { class: 'editor-meta', text: 'Saved locally' });
+  const editorMeta = el('span', { class: 'editor-meta' });
+  const editorFile = el('span', { text: 'untitled.phdl' });
   const editorPane = el('section', { class: 'panel editor-pane' }, [
     el('header', { class: 'panel-header editor-head' }, [
-      el('div', { class: 'file-tab' }, [icon(ICONS.file), el('span', { text: 'design.phdl' })]),
+      el('div', { class: 'file-tab' }, [icon(ICONS.file), editorFile]),
       editorMeta,
       el('div', { class: 'panel-actions' }, [el('span', { class: 'hint' }, [el('kbd', { text: 'Ctrl' }), el('kbd', { text: '↵' }), el('span', { text: 'compile' })])]),
     ]),
@@ -77,5 +79,5 @@ export function createShell(parts: ShellParts): Shell {
   rightTop.append(parts.schematic, sideResizer, side.root);
   right.append(rightTop, waveResizer, parts.waveform);
   workspace.append(editorPane, editorResizer, right);
-  return { root, editorHost, editorMeta, selectTab: side.select };
+  return { root, editorHost, editorMeta, editorFile, selectTab: side.select };
 }

@@ -10,6 +10,10 @@ export interface ShortcutActions {
   learn(): void;
   help(): void;
   escape(): boolean;
+  save(): void;
+  open(): void;
+  newFile(): void;
+  rename(): void;
 }
 
 function handleEscape(event: KeyboardEvent, actions: ShortcutActions): void {
@@ -20,6 +24,17 @@ function handleEscape(event: KeyboardEvent, actions: ShortcutActions): void {
   if (event.target instanceof HTMLElement && event.target.closest('.cm-editor')) {
     event.target.blur();
   }
+}
+
+function fileKey(event: KeyboardEvent, actions: ShortcutActions): boolean {
+  const mod = event.ctrlKey || event.metaKey;
+  const key = event.key.toLowerCase();
+  if (mod && !event.shiftKey && key === 's') actions.save();
+  else if (mod && !event.shiftKey && key === 'o') actions.open();
+  else if (event.altKey && !mod && event.code === 'KeyN') actions.newFile();
+  else if (event.key === 'F2') actions.rename();
+  else return false;
+  return true;
 }
 
 function simulationKey(event: KeyboardEvent, actions: ShortcutActions): boolean {
@@ -39,6 +54,10 @@ export function bindShortcuts(actions: ShortcutActions): void {
     if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
       event.preventDefault();
       actions.compile();
+      return;
+    }
+    if (fileKey(event, actions)) {
+      event.preventDefault();
       return;
     }
     if (event.key === 'Escape') {

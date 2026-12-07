@@ -14,7 +14,9 @@ import { toast } from '../ui/toast';
 import { DEFAULT_SPEED_INDEX, SPEED_STEPS, formatCount, formatHz } from '../ui/speed';
 import { createShell, type Shell } from './shell';
 import { DEFAULT_EXAMPLE, EXAMPLES, type Example } from './examples';
-import { hasSeenWelcome, loadSource, markWelcomeSeen, saveSource } from './storage';
+import { hasSeenWelcome, markWelcomeSeen } from './storage';
+import { FileController } from '../files/controller';
+import type { Opened } from '../files/session';
 import { shareUrl, sourceFromHash } from './share';
 import { bindShortcuts } from './shortcuts';
 
@@ -50,10 +52,11 @@ export class App {
   private compileTimer: ReturnType<typeof setTimeout> | null = null;
   private compileSeq = 0;
   private oscillating = false;
+  private readonly files: FileController;
 
-  constructor(mount: HTMLElement, initialSource: string, initialTitle: string) {
-    this.topbar = createTopbar(EXAMPLES, {
-      onExample: (example) => this.loadExample(example),
+  constructor(mount: HTMLElement, sharedSource: string | null) {
+    this.files = new FileController({ load: (opened) => this.loadDocument(opened), currentSource: () => this.editor.getSource() }, DEFAULT_EXAMPLE.source);
+    this.topbar = createTopbar(this.files.menu.root, {
       onStep: () => this.step(1),
       onToggleRun: () => this.toggleRun(),
       onReset: () => void this.reset(),
@@ -69,7 +72,8 @@ export class App {
     this.docs = new DocsDrawer({
       onTry: (code) => this.trySnippet(code),
       onCopied: () => toast('Snippet copied', 'success'),
-    });
+      onOpenExample: (example) => this.loadExample(example),
+    }, EXAMPLES);
     this.help = createModal('help-card', helpContent(() => this.help.close()));
     this.welcome = createWelcome(() => { markWelcomeSeen(); this.editor.focus(); }, () => this.docs.open());
     this.shell = createShell({
@@ -80,15 +84,17 @@ export class App {
       waveform: this.waveform.root,
       statusbar: this.statusbar.root,
     });
-    mount.append(this.shell.root, this.docs.root, this.help.root, this.welcome.root);
+    mount.append(this.shell.root, this.docs.root, this.help.root, this.welcome.root, this.files.browser.modal.root);
+    const opened = this.files.openInitial(sharedSource);
     this.editor = createEditor({
       parent: this.shell.editorHost,
-      initial: initialSource,
+      initial: opened.source,
       onChange: (source) => this.onSourceChange(source),
       onCompile: () => void this.compileNow(),
       onCursor: (line, col) => this.statusbar.setCursor(line, col),
     });
-    this.topbar.setExampleTitle(initialTitle);
+    this.shell.editorFile.textContent = opened.name;
+    this.files.bindDropTarget(this.shell.editorHost);
     this.statusbar.setProblems(0, 0);
     this.topbar.setSimEnabled(false);
     bindShortcuts(this.shortcutActions());
@@ -117,10 +123,18 @@ export class App {
       learn: () => this.docs.toggle(),
       help: () => (this.help.isOpen ? this.help.close() : this.help.open()),
       escape: () => this.closeOverlays(),
+      save: () => this.files.save(),
+      open: () => this.files.browse(),
+      newFile: () => void this.files.newFile(),
+      rename: () => this.files.menu.startRename(),
     };
   }
 
   private closeOverlays(): boolean {
+    if (this.files.browser.modal.isOpen) {
+      this.files.browser.modal.close();
+      return true;
+    }
     if (this.help.isOpen) {
       this.help.close();
       return true;
@@ -143,8 +157,7 @@ export class App {
   }
 
   private onSourceChange(source: string): void {
-    saveSource(source);
-    this.shell.editorMeta.textContent = 'Saved locally';
+    this.files.edited(source);
     this.topbar.setStatus('busy', 'Editing…');
     if (this.compileTimer !== null) clearTimeout(this.compileTimer);
     this.compileTimer = setTimeout(() => void this.compileNow(), COMPILE_DELAY_MS);
@@ -190,7 +203,7 @@ export class App {
     this.statusbar.setProblems(0, result.warnings.length);
     this.statusbar.setStats(result.stats);
     const warningText = result.warnings.length > 0 ? ` · ${plural(result.warnings.length, 'warning')}` : '';
-    this.topbar.setStatus(result.warnings.length > 0 ? 'warn' : 'ok', `${result.top} · ${formatCount(result.stats.gates)} gates${warningText}`);
+    this.topbar.setStatus(result.warnings.length > 0 ? 'warn' : 'ok', `${result.top} · ${formatCount(result.stats.gates)} ${result.stats.gates === 1 ? 'gate' : 'gates'}${warningText}`);
     this.topbar.setSimEnabled(true);
     this.shell.editorMeta.textContent = `Compiled in ${Math.max(1, Math.round(elapsedMs))} ms`;
     this.schematic.setStale(null);
@@ -251,20 +264,21 @@ export class App {
     toast('Simulation reset', 'info');
   }
 
-  private loadExample(example: Example): void {
-    this.editor.setSource(example.source);
-    this.topbar.setExampleTitle(example.title);
+  private loadDocument(opened: Opened): void {
+    this.editor.loadDocument(opened.source);
+    this.shell.editorFile.textContent = opened.name;
     this.schematic.navigate('');
     void this.compileNow();
   }
 
-  private trySnippet(code: string): void {
-    this.editor.setSource(code);
-    this.topbar.setExampleTitle('Snippet');
-    this.schematic.navigate('');
+  private loadExample(example: Example): void {
     this.docs.close();
-    toast('Snippet loaded', 'success', 'Press Ctrl+Z in the editor to get your previous code back.');
-    void this.compileNow();
+    void this.files.openCopy(`${example.id.replace(/^\d+[-_]/, '')}.phdl`, example.source, example.title);
+  }
+
+  private trySnippet(code: string): void {
+    this.docs.close();
+    void this.files.openScratch('snippet.phdl', code);
   }
 
   private jumpToChip(name: string): void {
@@ -275,11 +289,11 @@ export class App {
 
   private async share(): Promise<void> {
     const url = await shareUrl(this.editor.getSource());
-    history.replaceState(null, '', url);
     try {
       await navigator.clipboard.writeText(url);
-      toast('Share link copied', 'success', `${formatCount(url.length)} characters · the design lives in the URL`);
+      toast('Share link copied', 'success', `${formatCount(url.length)} characters · opens as a new file for whoever follows it`);
     } catch {
+      history.replaceState(null, '', url);
       toast('Share link ready', 'info', 'Copy it from the address bar.');
     }
   }
@@ -296,14 +310,6 @@ export class App {
   }
 }
 
-function titleFor(source: string, fallback: string): string {
-  return EXAMPLES.find((example) => example.source === source)?.title ?? fallback;
-}
-
-export async function initialSource(): Promise<{ source: string; title: string }> {
-  const shared = await sourceFromHash(window.location.hash);
-  if (shared !== null) return { source: shared, title: titleFor(shared, 'Shared design') };
-  const saved = loadSource();
-  if (saved !== null) return { source: saved, title: titleFor(saved, 'Your design') };
-  return { source: DEFAULT_EXAMPLE.source, title: DEFAULT_EXAMPLE.title };
+export function sharedSource(): Promise<string | null> {
+  return sourceFromHash(window.location.hash);
 }

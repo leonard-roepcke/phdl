@@ -54,51 +54,6 @@ body.is-ready .app {
   filter: drop-shadow(0 0 10px rgba(124, 140, 255, 0.35));
 }
 
-.picker {
-  position: relative;
-  min-width: 0;
-}
-
-.picker-trigger {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 32px;
-  max-width: 240px;
-  padding: 0 10px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.02);
-  color: var(--text-1);
-  font-weight: 500;
-  transition: border-color 0.15s, background 0.15s;
-}
-
-.picker-trigger:hover,
-.picker.is-open .picker-trigger {
-  border-color: var(--border-strong);
-  background: rgba(255, 255, 255, 0.05);
-}
-
-.picker-trigger .icon:first-child {
-  color: var(--text-3);
-}
-
-.picker-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.picker .chevron {
-  color: var(--text-3);
-  transition: transform 0.2s var(--ease);
-}
-
-.picker.is-open .chevron {
-  transform: rotate(180deg);
-}
-
 .status-pill {
   display: inline-flex;
   align-items: center;
@@ -657,8 +612,8 @@ body.is-resizing-y * {
     padding: 0 10px;
   }
 
-  .picker-trigger {
-    max-width: 180px;
+  .file-name {
+    max-width: 150px;
   }
 
   .hint span {

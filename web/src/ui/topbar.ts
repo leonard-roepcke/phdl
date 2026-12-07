@@ -1,13 +1,11 @@
 import { el, icon } from '../util/dom';
 import { ICONS, LOGO_MARK } from './icons';
 import { DEFAULT_SPEED_INDEX, SPEED_STEPS, speedLabel } from './speed';
-import type { Example } from '../app/examples';
 import type { RunSpeed } from '../engine/types';
 
 export const GITHUB_URL = 'https://github.com/leonard-roepcke/phdl';
 
 export interface TopbarCallbacks {
-  onExample(example: Example): void;
   onStep(): void;
   onToggleRun(): void;
   onReset(): void;
@@ -19,34 +17,12 @@ export interface TopbarCallbacks {
 
 export interface Topbar {
   root: HTMLElement;
-  setExampleTitle(title: string): void;
   setStatus(tone: 'idle' | 'busy' | 'ok' | 'warn' | 'error', text: string): void;
   setRunning(running: boolean): void;
   setCycle(cycle: number): void;
   setHz(text: string, active: boolean): void;
   setEngine(kind: string, detail: string): void;
   setSimEnabled(enabled: boolean): void;
-}
-
-function examplePicker(examples: Example[], callbacks: TopbarCallbacks): { root: HTMLElement; label: HTMLElement } {
-  const label = el('span', { class: 'picker-label', text: examples[0]?.title ?? 'Examples' });
-  const menu = el('div', { class: 'menu picker-menu', attrs: { role: 'menu' } }, [
-    el('div', { class: 'menu-heading', text: `Examples · ${examples.length}` }),
-    ...examples.map((example) =>
-      el('button', { class: 'menu-item', attrs: { role: 'menuitem' }, on: { click: () => { close(); callbacks.onExample(example); } } }, [
-        el('span', { class: 'menu-item-title' }, [icon(ICONS.file), el('span', { text: example.title })]),
-        example.description ? el('span', { class: 'menu-item-detail', text: example.description }) : null,
-      ]),
-    ),
-  ]);
-  const trigger = el('button', { class: 'picker-trigger', title: 'Load an example' }, [icon(ICONS.file), label, icon(ICONS.chevronDown, 'icon chevron')]);
-  const root = el('div', { class: 'picker' }, [trigger, menu]);
-  const close = () => root.classList.remove('is-open');
-  trigger.addEventListener('click', () => root.classList.toggle('is-open'));
-  document.addEventListener('pointerdown', (event) => {
-    if (!root.contains(event.target as Node)) close();
-  });
-  return { root, label };
 }
 
 function speedControl(callbacks: TopbarCallbacks): HTMLElement {
@@ -68,8 +44,7 @@ function speedControl(callbacks: TopbarCallbacks): HTMLElement {
   return el('div', { class: 'speed' }, [icon(ICONS.gauge), slider, value]);
 }
 
-export function createTopbar(examples: Example[], callbacks: TopbarCallbacks): Topbar {
-  const picker = examplePicker(examples, callbacks);
+export function createTopbar(fileSlot: HTMLElement, callbacks: TopbarCallbacks): Topbar {
   const statusDot = el('span', { class: 'status-dot' });
   const statusText = el('span', { class: 'status-text', text: 'Starting…' });
   const status = el('div', { class: 'status-pill is-busy' }, [statusDot, statusText]);
@@ -93,7 +68,7 @@ export function createTopbar(examples: Example[], callbacks: TopbarCallbacks): T
     el('div', { class: 'topbar-left' }, [
       el('a', { class: 'brand', attrs: { href: './', 'aria-label': 'phdl home' } }, [el('span', { class: 'logo-mark', html: LOGO_MARK }), el('span', { class: 'brand-name', text: 'phdl' })]),
       el('span', { class: 'divider-v' }),
-      picker.root,
+      fileSlot,
       status,
     ]),
     transport,
@@ -107,7 +82,6 @@ export function createTopbar(examples: Example[], callbacks: TopbarCallbacks): T
   ]);
   return {
     root,
-    setExampleTitle: (title) => { picker.label.textContent = title; },
     setStatus(tone, text) {
       status.className = `status-pill is-${tone}`;
       statusText.textContent = text;

@@ -1,4 +1,3 @@
-const SOURCE_KEY = 'phdl.source.v1';
 const LAYOUT_KEY = 'phdl.layout.v1';
 const WELCOME_KEY = 'phdl.welcomed.v1';
 
@@ -17,9 +16,6 @@ function write(key: string, value: string): void {
     return;
   }
 }
-
-export const loadSource = (): string | null => read(SOURCE_KEY);
-export const saveSource = (source: string): void => write(SOURCE_KEY, source);
 
 export const hasSeenWelcome = (): boolean => read(WELCOME_KEY) === '1';
 export const markWelcomeSeen = (): void => write(WELCOME_KEY, '1');

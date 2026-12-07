@@ -19,7 +19,7 @@
   transition: opacity 0.15s var(--ease), transform 0.2s var(--ease);
 }
 
-.picker.is-open .menu {
+.file-switcher.is-open .menu {
   opacity: 1;
   transform: none;
   pointer-events: auto;

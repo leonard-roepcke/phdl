@@ -1,0 +1,37 @@
+# 08 · Counters with registers
+#
+# Building flip-flops from gates (examples 05-07) is great for learning, but
+# for bigger designs phdl has a built-in register:
+#
+#     reg(d, init=0, en=1)
+#
+# On every rising clock edge the register copies `d` (only when `en` is 1).
+# Registers use the global clock automatically, no clk port needed.
+
+# The smallest possible counter. `count` is an output, so we can read it
+# before it is driven: `count + 1` uses the current value, and the register
+# stores the incremented value at the next clock edge. Integers like 1 take
+# the width of the other operand automatically, and the result wraps around.
+chip Counter[N=4](en) -> count[N]:
+    count = reg(count + 1, en=en)
+
+# A more useful counter with a synchronous load and a configurable limit.
+# `wrap` is 1 during the last cycle before the counter returns to 0.
+chip ModCounter[N=8, LIMIT=10](en, load, value[N]) -> (count[N], wrap):
+    assert LIMIT <= 2 ** N, "LIMIT must fit in N bits"
+    wrap = en & (count == LIMIT - 1)
+    next = 0 if wrap else count + 1
+    count = reg(value if load else next, en=en | load)
+
+# A clock divider: `slow` toggles every time the decade counter wraps,
+# so it runs 20 times slower than the clock.
+chip Divider(en) -> slow:
+    tens = ModCounter[N=4, LIMIT=10](en, 0, 0)
+    slow = reg(slow ^ tens.wrap)
+
+# Top chip. Set en = 1 and run the clock. `fast` counts 0..15 and wraps,
+# `decade` counts 0..9 (load a start value with `load` + `value`).
+chip CounterDemo(en, load, value[8]) -> (fast[4], decade[8], wrap, slow):
+    fast = Counter(en)
+    decade, wrap = ModCounter(en, load, value)
+    slow = Divider(en)

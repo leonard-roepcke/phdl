@@ -1,0 +1,13 @@
+[package]
+name = "phdl-engine"
+version = "0.1.0"
+edition = "2024"
+description = "phdl (Python-style HDL) parser, elaborator and simulator"
+license = "MIT"
+
+[lib]
+name = "phdl_engine"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+serde_json = "1"

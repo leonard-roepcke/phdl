@@ -1,0 +1,4 @@
+target/
+node_modules/
+web/dist/
+web/public/phdl_engine.wasm

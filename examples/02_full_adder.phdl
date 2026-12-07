@@ -1,0 +1,45 @@
+# 02 · Half adder and full adder
+#
+# Adding two bits gives a 2-bit result: a sum bit and a carry bit.
+#
+#   a b | carry sum
+#   0 0 |   0    0
+#   0 1 |   0    1
+#   1 0 |   0    1
+#   1 1 |   1    0       (1 + 1 = 0b10)
+#
+# Operators work just like in Python: ^ is XOR, & is AND, | is OR, ~ is NOT.
+# They are turned into gates automatically.
+
+chip HalfAdder(a, b) -> (sum, carry):
+    sum = a ^ b
+    carry = a & b
+
+# A full adder also accepts a carry coming in from the previous column,
+# so it can be chained to add numbers of any width (see example 03).
+# Multiple outputs come back as a tuple that can be unpacked, Python style.
+chip FullAdder(a, b, cin) -> (sum, cout):
+    s1, c1 = HalfAdder(a, b)
+    s2, c2 = HalfAdder(s1, cin)
+    sum = s2
+    cout = c1 | c2
+
+# The same full adder built from just nine NAND gates. Compare the two
+# schematics: the result is identical, the gate count is not.
+chip FullAdderNand(a, b, cin) -> (sum, cout):
+    n1 = nand(a, b)
+    n2 = nand(a, n1)
+    n3 = nand(b, n1)
+    half = nand(n2, n3)
+    n5 = nand(half, cin)
+    n6 = nand(half, n5)
+    n7 = nand(cin, n5)
+    sum = nand(n6, n7)
+    cout = nand(n1, n5)
+
+# Top chip: both adders side by side. `match` is 1 when they agree.
+chip Adders(a, b, cin) -> (sum, cout, match):
+    sum, cout = FullAdder(a, b, cin)
+    # Instead of unpacking we can keep the tuple and read outputs by name.
+    check = FullAdderNand(a, b, cin)
+    match = (check.sum == sum) & (check.cout == cout)

@@ -1,0 +1,34 @@
+# 03 · Generic ripple-carry adder
+#
+# Chips can take compile-time parameters in square brackets, like N below.
+# `a[N]` declares an N-bit bus. Bit 0 is the least significant bit.
+#
+# When you instantiate Add(x, y, c) the engine *infers* N from the width of x.
+# You can also pass it explicitly: Add[16](x, y, c) or Add[N=16](x, y, c).
+
+chip FullAdder(a, b, cin) -> (sum, cout):
+    sum = a ^ b ^ cin
+    cout = (a & b) | (cin & (a ^ b))
+
+# A `for` loop is unrolled when the circuit is built: it creates N full adders,
+# each one passing its carry to the next ("ripple carry").
+# `carry` is an ordinary name that we rebind on every iteration.
+# `sum[i] = ...` drives one bit of the output bus.
+chip Add[N](a[N], b[N], cin) -> (sum[N], cout):
+    carry = cin
+    for i in range(N):
+        sum[i], carry = FullAdder(a[i], b[i], carry)
+    cout = carry
+
+# Subtraction is addition of the two's complement: a - b == a + ~b + 1.
+# rep(sub, N) repeats the 1-bit `sub` signal N times, so XOR-ing with it
+# inverts b only when sub is 1. The same `sub` bit doubles as the carry in.
+chip AddSub[N=8](a[N], b[N], sub) -> (result[N], carry):
+    result, carry = Add(a, b ^ rep(sub, N), sub)
+
+# Top chip: an 8-bit adder/subtractor. Set a, b and flip `sub`.
+# `overflow` reports signed overflow (both operands same sign, result differs).
+chip Calculator(a[8], b[8], sub) -> (result[8], carry, overflow):
+    result, carry = AddSub(a, b, sub)
+    b_eff = b[7] ^ sub
+    overflow = (a[7] == b_eff) & (result[7] != a[7])

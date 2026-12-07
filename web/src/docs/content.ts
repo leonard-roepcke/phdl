@@ -1,0 +1,121 @@
+export type DocBlock =
+  | { type: 'text'; html: string }
+  | { type: 'code'; code: string; runnable?: boolean }
+  | { type: 'table'; rows: [string, string][] };
+
+export interface DocSection {
+  id: string;
+  title: string;
+  lead: string;
+  blocks: DocBlock[];
+}
+
+export const DOC_SECTIONS: DocSection[] = [
+  {
+    id: 'basics',
+    title: 'Chips',
+    lead: 'A chip is a reusable circuit with named input and output ports.',
+    blocks: [
+      { type: 'text', html: 'Blocks are indentation based, just like Python. The header lists inputs in parentheses and outputs after <code>-&gt;</code>. Everything is lowered to primitive gates, and <code>nand</code> is the one primitive you can build all others from.' },
+      { type: 'code', runnable: true, code: 'chip Not(a) -> out:\n    out = nand(a, a)\n\nchip And(a, b) -> out:\n    out = Not(nand(a, b))' },
+      { type: 'text', html: 'Multiple outputs are written as a tuple. The <b>top chip</b> is the last chip in the file, or the one named by a <code># top: Name</code> comment.' },
+      { type: 'code', runnable: true, code: 'chip FullAdder(a, b, cin) -> (sum, cout):\n    sum = a ^ b ^ cin\n    cout = (a & b) | (cin & (a ^ b))' },
+    ],
+  },
+  {
+    id: 'buses',
+    title: 'Buses & widths',
+    lead: 'Every value is a bus of 1 to 4096 bits. Bit 0 is the least significant.',
+    blocks: [
+      { type: 'text', html: 'Give a port a width with <code>name[W]</code>. Widths can be expressions over generic parameters. Index with <code>x[i]</code> and slice with Python half-open ranges <code>x[lo:hi]</code>; negative indices count from the top.' },
+      { type: 'code', code: 'chip Swap(x[8]) -> y[8]:\n    y = cat(x[4:8], x[0:4])' },
+      { type: 'table', rows: [
+        ['cat(lo, hi, …)', 'concatenate, first argument is least significant'],
+        ['rep(x, n)', 'repeat a bus n times'],
+        ['zext(x, W) · sext(x, W)', 'zero / sign extend to W bits'],
+        ['len(x)', 'width of x as a compile-time int'],
+      ] },
+      { type: 'text', html: 'Integer literals like <code>42</code>, <code>0b1010</code>, <code>0xff</code> are unsized and adopt the width of the other operand. Width mismatches are compile errors that show both widths.' },
+    ],
+  },
+  {
+    id: 'operators',
+    title: 'Operators',
+    lead: 'Familiar Python operators, each lowered to a gate network.',
+    blocks: [
+      { type: 'table', rows: [
+        ['a & b · a | b · a ^ b · ~a', 'bitwise AND, OR, XOR, NOT'],
+        ['a + b · a - b', 'ripple add / subtract, wraps at max width'],
+        ['a == b · a != b', '1-bit equality'],
+        ['a < b · a <= b · a > b · a >= b', 'unsigned compare, 1 bit'],
+        ['a << 2 · a >> 2', 'shift by a constant, zero fill'],
+        ['x if sel else y', 'multiplexer, sel is 1 bit'],
+        ['and · or · not', 'logic on 1-bit values or compile-time ints'],
+        ['reduce_and/or/xor(x)', '1-bit reductions'],
+      ] },
+      { type: 'text', html: 'Gate functions <code>nand nor and_ or_ xor xnor not_ buf</code> accept two or more same-width arguments.' },
+      { type: 'code', runnable: true, code: 'chip Mux4(sel[2], d[4]) -> out:\n    lo = d[0] if sel[0] == 0 else d[1]\n    hi = d[2] if sel[0] == 0 else d[3]\n    out = lo if sel[1] == 0 else hi' },
+    ],
+  },
+  {
+    id: 'generics',
+    title: 'Generics & loops',
+    lead: 'Parameters are compile-time integers; loops and ifs are unrolled.',
+    blocks: [
+      { type: 'text', html: 'Declare parameters in square brackets. Unspecified parameters are inferred from argument widths, or pass them explicitly: <code>Add[16](a, b, 0)</code>.' },
+      { type: 'code', runnable: true, code: 'chip FullAdder(a, b, cin) -> (sum, cout):\n    sum = a ^ b ^ cin\n    cout = (a & b) | (cin & (a ^ b))\n\nchip Add[N=8](a[N], b[N], cin) -> (sum[N], cout):\n    carry = cin\n    for i in range(N):\n        sum[i], carry = FullAdder(a[i], b[i], carry)\n    cout = carry' },
+      { type: 'text', html: '<code>for i in range(a, b, step)</code>, <code>if / elif / else</code> on compile-time conditions, and <code>assert cond, "msg"</code> generate hardware. Recursion with parameters is allowed up to depth 64.' },
+    ],
+  },
+  {
+    id: 'wires',
+    title: 'Wires & feedback',
+    lead: 'Variables are rebound; wires are driven — which is how feedback loops are written.',
+    blocks: [
+      { type: 'text', html: 'Output ports and names declared with <code>x: Wire[8]</code> are wires. Each wire bit is driven exactly once, but can be read before it is driven.' },
+      { type: 'code', runnable: true, code: 'chip SRLatch(s_n, r_n) -> (q, q_n):\n    q = nand(s_n, q_n)\n    q_n = nand(r_n, q)' },
+      { type: 'text', html: 'Bits can be driven separately: <code>out[0] = a</code>, <code>out[2:6] = b</code>. Undriven declared wires read 0 and produce a warning.' },
+    ],
+  },
+  {
+    id: 'state',
+    title: 'Registers & memory',
+    lead: 'Clocked state on the global clock’s rising edge.',
+    blocks: [
+      { type: 'table', rows: [
+        ['reg(d, init=0, en=1)', 'D register, same width as d'],
+        ['ram(addr, din, we)', 'async read, write on clock edge; depth 2**len(addr)'],
+        ['rom(addr, [v0, v1, …], width=W)', 'async read-only memory'],
+      ] },
+      { type: 'code', runnable: true, code: 'chip Counter(en) -> count[4]:\n    count = reg(count + 1, en=en)' },
+      { type: 'text', html: 'Top-level inputs named <code>clk</code> or <code>clock</code> are driven by the simulator. Sub-chips that need the clock declare a <code>clk</code> input and receive it explicitly; <code>reg</code> never needs it.' },
+    ],
+  },
+  {
+    id: 'simulation',
+    title: 'Simulation',
+    lead: 'Zero-delay, two-valued logic compiled to a levelized netlist in WebAssembly.',
+    blocks: [
+      { type: 'text', html: 'One <b>cycle</b> samples every register, raises the clock, applies writes, settles, then lowers the clock and settles again. Combinational loops are iterated until stable; a loop that never settles is reported as <b>oscillating</b>.' },
+      { type: 'text', html: 'The waveform records every top-level port and named signal after each cycle and each input change, up to 10,000 samples.' },
+    ],
+  },
+  {
+    id: 'shortcuts',
+    title: 'Shortcuts',
+    lead: 'Keep your hands on the keyboard.',
+    blocks: [
+      { type: 'table', rows: [
+        ['Ctrl / ⌘ + Enter', 'compile now'],
+        ['Space', 'step one clock cycle'],
+        ['Shift + Space', 'step 10 cycles'],
+        ['R', 'run / pause'],
+        ['Shift + R', 'reset simulation'],
+        ['F', 'fit schematic to view'],
+        ['Backspace', 'go up one hierarchy level'],
+        ['L', 'toggle this reference'],
+        ['?', 'keyboard help'],
+      ] },
+    ],
+  },
+];

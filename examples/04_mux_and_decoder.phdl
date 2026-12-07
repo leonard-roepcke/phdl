@@ -1,0 +1,35 @@
+# 04 · Multiplexers and decoders
+#
+# A multiplexer (mux) picks one of several inputs based on a select signal.
+# A decoder turns a binary number into "one-hot" lines: exactly one is 1.
+
+# A 2-to-1 mux built from gates: out = a when sel = 0, b when sel = 1.
+chip Mux2(sel, a, b) -> out:
+    out = (a & ~sel) | (b & sel)
+
+# A 4-to-1 mux of 1-bit signals built from three 2-to-1 muxes (a mux tree).
+chip Mux4(sel[2], d0, d1, d2, d3) -> out:
+    low = Mux2(sel[0], d0, d1)
+    high = Mux2(sel[0], d2, d3)
+    out = Mux2(sel[1], low, high)
+
+# For whole buses, Python's conditional expression is the easiest mux:
+#     x if sel else y
+# Here we select between four W-bit buses.
+chip BusMux4[W](sel[2], d0[W], d1[W], d2[W], d3[W]) -> out[W]:
+    low = d1 if sel[0] else d0
+    high = d3 if sel[0] else d2
+    out = high if sel[1] else low
+
+# A generic N-to-2**N decoder. `sel == i` compares a bus with a constant
+# and yields a single bit. Output port widths can be expressions too.
+chip Decoder[N](sel[N]) -> out[2 ** N]:
+    for i in range(2 ** N):
+        out[i] = sel == i
+
+# Top chip: pick one of four 4-bit values and show the decoded select lines.
+# `bit` shows the 1-bit Mux4 picking bit 0 of each value.
+chip MuxDemo(sel[2], d0[4], d1[4], d2[4], d3[4]) -> (out[4], bit, onehot[4]):
+    out = BusMux4(sel, d0, d1, d2, d3)
+    bit = Mux4(sel, d0[0], d1[0], d2[0], d3[0])
+    onehot = Decoder(sel)

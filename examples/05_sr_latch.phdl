@@ -1,0 +1,34 @@
+# 05 · SR latch: memory from feedback
+#
+# Two NAND gates whose outputs feed back into each other's inputs can
+# *remember* one bit. This is the simplest storage element there is.
+#
+# Inputs are active-low (the _n suffix): pulling s_n to 0 sets q to 1,
+# pulling r_n to 0 resets q to 0. With both at 1 the latch holds its value.
+#
+#   s_n r_n | q
+#    0   1  | 1      set
+#    1   0  | 0      reset
+#    1   1  | q      hold (memory!)
+#    0   0  | 1      forbidden: q and q_n are both 1
+#
+# Feedback works because output ports are *wires*: they can be read before
+# they are driven. The simulator finds the loop and iterates it until it is
+# stable (see "cyclic_sccs" in the stats).
+
+chip SRLatch(s_n, r_n) -> (q, q_n):
+    q = nand(s_n, q_n)
+    q_n = nand(r_n, q)
+
+# The same latch made from NOR gates uses active-high inputs.
+# Here we declare the feedback signal explicitly with `name: Wire`.
+chip SRLatchNor(s, r) -> q:
+    q_n: Wire
+    q = nor(r, q_n)
+    q_n = nor(s, q)
+
+# Top chip with friendly active-high buttons. Try: set=1, set=0 (q stays 1),
+# reset=1, reset=0 (q stays 0). Both latches always agree.
+chip SRDemo(set, reset) -> (q, q_n, q_nor):
+    q, q_n = SRLatch(~set, ~reset)
+    q_nor = SRLatchNor(set, reset)

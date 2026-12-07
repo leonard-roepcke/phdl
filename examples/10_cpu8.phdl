@@ -1,0 +1,121 @@
+# 10 · CPU8: a small but real 8-bit computer
+#
+# An accumulator machine: one 8-bit register (acc) does all the work.
+# Every clock cycle it executes one 12-bit instruction from the program ROM:
+#
+#     [11:8] opcode   [7:0] argument (an 8-bit constant, a RAM address
+#                                     or a jump target)
+#
+#   op | name  | effect                     op | name | effect
+#   0  | NOP   | nothing                     8  | IN   | acc = inp (input port)
+#   1  | LDI k | acc = k                     9  | XOR a| acc = acc ^ ram[a]
+#   2  | LD a  | acc = ram[a]                A  | JMP t| pc = t
+#   3  | ST a  | ram[a] = acc                B  | JZ t | if acc == 0: pc = t
+#   4  | ADD a | acc = acc + ram[a]          C  | JNZ t| if acc != 0: pc = t
+#   5  | SUB a | acc = acc - ram[a]          D  | JC t | if carry: pc = t
+#   6  | ADDI k| acc = acc + k               E  | OUT  | out = acc
+#   7  | AND a | acc = acc & ram[a]          F  | HLT  | stop
+#
+# ADD, SUB and ADDI update the carry flag. RAM has 16 bytes (address bits 3:0).
+#
+# The program prints the Fibonacci numbers 0 1 1 2 3 5 8 ... 144 on `out`
+# and halts when the next number no longer fits in 8 bits (carry set).
+# Press Run and watch `out` in the waveform. Double-click the chips in the
+# schematic to explore the datapath.
+
+# Top-level constants are compile-time integers usable in every chip.
+NOP = 0x0
+LDI = 0x1
+LD = 0x2
+ST = 0x3
+ADD = 0x4
+SUB = 0x5
+ADDI = 0x6
+AND = 0x7
+IN = 0x8
+XOR = 0x9
+JMP = 0xA
+JZ = 0xB
+JNZ = 0xC
+JC = 0xD
+OUT = 0xE
+HLT = 0xF
+
+# RAM addresses used by the program
+A = 0
+B = 1
+TMP = 2
+
+chip FullAdder(a, b, cin) -> (sum, cout):
+    sum = a ^ b ^ cin
+    cout = (a & b) | (cin & (a ^ b))
+
+chip Adder[N](a[N], b[N], cin) -> (sum[N], cout):
+    carry = cin
+    for i in range(N):
+        sum[i], carry = FullAdder(a[i], b[i], carry)
+    cout = carry
+
+# Instruction decoder: line k is 1 when opcode == k.
+chip Decoder[N](sel[N]) -> lines[2 ** N]:
+    for i in range(2 ** N):
+        lines[i] = sel == i
+
+# ALU: add or subtract (a + ~b + 1) with one adder.
+chip AddSub[N=8](a[N], b[N], subtract) -> (result[N], carry):
+    result, carry = Adder(a, b ^ rep(subtract, N), subtract)
+
+chip Cpu8(inp[8]) -> (pc[8], acc[8], out[8], carry, halted):
+    # ── fetch: the program counter addresses the instruction ROM ──
+    instr = rom(pc, [
+        (LDI << 8) | 0,      # 0       acc = 0
+        (ST << 8) | A,       # 1       a = acc
+        (LDI << 8) | 1,      # 2       acc = 1
+        (ST << 8) | B,       # 3       b = acc
+        (LD << 8) | A,       # 4 loop: acc = a
+        (OUT << 8),          # 5       out = a
+        (ADD << 8) | B,      # 6       acc = a + b
+        (JC << 8) | 14,      # 7       overflow? -> done
+        (ST << 8) | TMP,     # 8       tmp = a + b
+        (LD << 8) | B,       # 9
+        (ST << 8) | A,       # 10      a = b
+        (LD << 8) | TMP,     # 11
+        (ST << 8) | B,       # 12      b = tmp
+        (JMP << 8) | 4,      # 13      next number
+        (HLT << 8),          # 14 done
+    ], width=12)
+
+    # ── decode ──
+    opcode = instr[8:12]
+    arg = instr[0:8]
+    op = Decoder(opcode)
+
+    # ── memory: 16 x 8 bit RAM, written at the clock edge when op is ST ──
+    data = ram(arg[0:4], acc, op[ST])
+
+    # ── execute ──
+    immediate = op[LDI] | op[ADDI]
+    operand = arg if immediate else data
+    alu = AddSub(acc, operand, op[SUB])
+
+    arithmetic = op[ADD] | op[SUB] | op[ADDI]
+    result = operand
+    result = alu.result if arithmetic else result
+    result = acc & operand if op[AND] else result
+    result = acc ^ operand if op[XOR] else result
+    result = inp if op[IN] else result
+
+    writes_acc = op[LDI] | op[LD] | arithmetic | op[AND] | op[XOR] | op[IN]
+    running = ~halted
+
+    # ── write back: registers capture their inputs at the clock edge ──
+    acc = reg(result, en=writes_acc & running)
+    carry = reg(alu.carry, en=arithmetic & running)
+    out = reg(acc, en=op[OUT] & running)
+    halted = reg(halted | op[HLT])
+
+    # ── next instruction ──
+    zero = acc == 0
+    jump = op[JMP] | (op[JZ] & zero) | (op[JNZ] & ~zero) | (op[JC] & carry)
+    next_pc = arg if jump else pc + 1
+    pc = reg(next_pc, en=running & ~op[HLT])

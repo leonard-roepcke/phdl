@@ -1,0 +1,47 @@
+# 01 · Gates from NAND
+#
+# Every digital circuit can be built from a single kind of gate: NAND.
+# nand(a, b) is 0 only when both inputs are 1.
+#
+#   a b | nand
+#   0 0 |  1
+#   0 1 |  1
+#   1 0 |  1
+#   1 1 |  0
+#
+# Below we build NOT, AND, OR, NOR, XOR and XNOR using nothing but nand().
+# Each `chip` is a reusable component: inputs in parentheses, outputs after ->.
+# Try it: toggle a and b on the right and watch every output change.
+
+# NOT: feed the same signal into both NAND inputs.
+chip Not(a) -> out:
+    out = nand(a, a)
+
+# AND is simply an inverted NAND.
+chip And(a, b) -> out:
+    out = Not(nand(a, b))
+
+# OR via De Morgan: a | b == ~(~a & ~b) == nand(~a, ~b)
+chip Or(a, b) -> out:
+    out = nand(Not(a), Not(b))
+
+chip Nor(a, b) -> out:
+    out = Not(Or(a, b))
+
+# The classic 4-NAND XOR. `shared` is a local name: a wire we can reuse.
+chip Xor(a, b) -> out:
+    shared = nand(a, b)
+    out = nand(nand(a, shared), nand(b, shared))
+
+chip Xnor(a, b) -> out:
+    out = Not(Xor(a, b))
+
+# The last chip in the file is the "top" chip: it is what gets simulated.
+# Double-click any of the gate instances in the schematic to look inside.
+chip Gates(a, b) -> (not_a, a_and_b, a_or_b, a_nor_b, a_xor_b, a_xnor_b):
+    not_a = Not(a)
+    a_and_b = And(a, b)
+    a_or_b = Or(a, b)
+    a_nor_b = Nor(a, b)
+    a_xor_b = Xor(a, b)
+    a_xnor_b = Xnor(a, b)

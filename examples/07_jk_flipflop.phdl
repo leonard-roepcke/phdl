@@ -1,0 +1,49 @@
+# 07 · Master-slave JK flip-flop (gate level)
+#
+# The JK flip-flop is the "universal" flip-flop:
+#
+#   j k | next q
+#   0 0 | q        hold
+#   0 1 | 0        reset
+#   1 0 | 1        set
+#   1 1 | ~q       toggle
+#
+# It is built from 9 NAND gates in two stages. The master latch listens while
+# clk = 1; the slave copies the master when clk falls back to 0, so q changes
+# once per clock cycle. Without the master-slave split, j = k = 1 would make
+# the output toggle endlessly while the clock is high.
+#
+# `clr` is an asynchronous clear: while it is 1, q is forced to 0.
+# (A real flip-flop powers up in an unpredictable state, so we need it.)
+# nand() accepts more than two inputs.
+
+chip JKFlipFlop(j, k, clr, clk) -> (q, q_n):
+    clr_n = nand(clr, clr)
+    clk_n = nand(clk, clk)
+    # master latch: enabled while clk = 1
+    m_set = nand(j, clk, q_n, clr_n)
+    m_reset = nand(k, clk, q)
+    master: Wire
+    master_n: Wire
+    master = nand(m_set, master_n)
+    master_n = nand(m_reset, master, clr_n)
+    # slave latch: enabled while clk = 0
+    s_set = nand(master, clk_n, clr_n)
+    s_reset = nand(master_n, clk_n)
+    q = nand(s_set, q_n)
+    q_n = nand(s_reset, q, clr_n)
+
+# A ripple counter: every flip-flop toggles (j = k = 1) and clocks the next one
+# with its own output. When a bit falls from 1 to 0 the next bit toggles,
+# which is exactly how binary counting carries.
+chip RippleCounter4(clr, clk) -> count[4]:
+    tick = clk
+    for i in range(4):
+        count[i], _ = JKFlipFlop(1, 1, clr, tick)
+        tick = count[i]
+
+# Top chip. Start with clr = 1, step once, then set clr = 0.
+# Try j/k combinations while stepping the clock; the counter counts cycles.
+chip JKDemo(j, k, clr, clk) -> (q, q_n, count[4]):
+    q, q_n = JKFlipFlop(j, k, clr, clk)
+    count = RippleCounter4(clr, clk)

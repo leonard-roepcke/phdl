@@ -1,0 +1,3 @@
+node_modules
+dist
+public/phdl_engine.wasm

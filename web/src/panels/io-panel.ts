@@ -1,9 +1,9 @@
 import type { CompileSuccess, PortInfo, SignalInfo } from '../engine/types';
 import { clear, el } from '../util/dom';
-import { bitAt, formatHex, parseHex, parseUserNumber, toggleBit } from '../util/hex';
+import { bitAt, formatHex, parseHex } from '../util/hex';
+import { bitCells, createBusEditor, MAX_BIT_CELLS } from './bus-editor';
 
 const CLOCK_NAMES = new Set(['clk', 'clock']);
-const MAX_BIT_CELLS = 32;
 
 type Updater = (values: Record<string, string>) => void;
 
@@ -17,27 +17,6 @@ function widthTag(width: number): HTMLElement | null {
 
 function nameCell(port: PortInfo, extra?: HTMLElement): HTMLElement {
   return el('div', { class: 'io-name' }, [el('span', { class: 'io-label', text: port.name }), widthTag(port.width), extra ?? null]);
-}
-
-function bitCells(width: number, className: string, onToggle?: (index: number) => void): { root: HTMLElement; cells: HTMLElement[] } {
-  const cells: HTMLElement[] = [];
-  const groups: HTMLElement[] = [];
-  for (let start = Math.ceil(width / 4) * 4 - 4; start >= 0; start -= 4) {
-    const group = el('div', { class: 'bit-group' });
-    for (let index = Math.min(width - 1, start + 3); index >= start; index--) {
-      const cell = onToggle
-        ? el('button', { class: className, title: `bit ${index}`, on: { click: () => onToggle(index) } })
-        : el('span', { class: className, title: `bit ${index}` });
-      cells[index] = cell;
-      group.append(cell);
-    }
-    groups.push(group);
-  }
-  return { root: el('div', { class: 'bit-row' }, groups), cells };
-}
-
-function decimalOf(value: bigint): string {
-  return value.toString(10);
 }
 
 export class IoPanel {
@@ -120,34 +99,11 @@ export class IoPanel {
   }
 
   private busInputRow(port: PortInfo): HTMLElement {
-    const field = el('input', { class: 'hex-field', attrs: { spellcheck: 'false', 'aria-label': `${port.name} value` } });
-    const decimal = el('span', { class: 'io-dec' });
-    const submit = () => {
-      const parsed = parseUserNumber(field.value, port.width);
-      field.classList.toggle('is-invalid', parsed === null);
-      if (parsed !== null) this.commit(port, parsed);
-    };
-    field.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter') submit();
-      if (event.key === 'Escape') field.blur();
-      if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-        event.preventDefault();
-        this.commit(port, parseHex(this.current[port.name]) + (event.key === 'ArrowUp' ? 1n : -1n + (1n << BigInt(port.width))));
-      }
-    });
-    field.addEventListener('blur', submit);
-    const bits = port.width <= MAX_BIT_CELLS
-      ? bitCells(port.width, 'bit-cell', (index) => this.commit(port, toggleBit(parseHex(this.current[port.name]), index)))
-      : null;
-    this.updaters.push((values) => {
-      const value = parseHex(values[port.name]);
-      if (document.activeElement !== field) field.value = formatHex(value, port.width);
-      decimal.textContent = decimalOf(value);
-      bits?.cells.forEach((cell, index) => cell.classList.toggle('is-on', bitAt(value, index)));
-    });
+    const editor = createBusEditor(port, () => parseHex(this.current[port.name]), (value) => this.commit(port, value));
+    this.updaters.push((values) => editor.update(parseHex(values[port.name])));
     return el('div', { class: 'io-row io-bus' }, [
-      el('div', { class: 'io-bus-head' }, [nameCell(port), el('div', { class: 'io-control' }, [decimal, field])]),
-      bits?.root ?? null,
+      el('div', { class: 'io-bus-head' }, [nameCell(port), el('div', { class: 'io-control' }, [editor.decimal, editor.field])]),
+      editor.bits?.root ?? null,
     ]);
   }
 
@@ -168,7 +124,7 @@ export class IoPanel {
     this.updaters.push((values) => {
       const value = parseHex(values[port.name]);
       hex.textContent = formatHex(value, port.width);
-      decimal.textContent = decimalOf(value);
+      decimal.textContent = value.toString(10);
       bits?.cells.forEach((cell, index) => cell.classList.toggle('is-on', bitAt(value, index)));
     });
     return el('div', { class: 'io-row io-bus' }, [

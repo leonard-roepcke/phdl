@@ -3,6 +3,7 @@ import { clear, el, icon } from '../util/dom';
 import { ICONS } from '../ui/icons';
 
 export interface LibraryCallbacks {
+  onOpen(chipName: string): void;
   onJump(chipName: string): void;
 }
 
@@ -35,6 +36,7 @@ export class ChipLibrary {
   private readonly filter: HTMLInputElement;
   private chips: ChipInfo[] = [];
   private top = '';
+  private active = '';
 
   constructor(private readonly callbacks: LibraryCallbacks) {
     this.filter = el('input', { class: 'lib-filter', attrs: { placeholder: 'Filter chips…', spellcheck: 'false' }, on: { input: () => this.render() } });
@@ -50,6 +52,12 @@ export class ChipLibrary {
     this.chips = chips;
     this.top = top;
     this.render();
+  }
+
+  setActive(chipName: string): void {
+    if (chipName === this.active) return;
+    this.active = chipName;
+    this.list.querySelectorAll<HTMLElement>('.lib-item').forEach((item) => item.classList.toggle('is-active', item.dataset.chip === chipName));
   }
 
   private render(): void {
@@ -68,11 +76,26 @@ export class ChipLibrary {
 
   private item(chip: ChipInfo, index: number): HTMLElement {
     const isTop = chip.name === this.top;
-    const item = el('button', { class: `lib-item${isTop ? ' is-top' : ''}`, on: { click: () => this.callbacks.onJump(chip.name) } }, [
+    const activate = (event: MouseEvent | KeyboardEvent) => (event.altKey ? this.callbacks.onJump : this.callbacks.onOpen)(chip.name);
+    const codeButton = el('button', {
+      class: 'lib-code',
+      title: 'Jump to code (Alt+click)',
+      on: { click: (event) => { event.stopPropagation(); this.callbacks.onJump(chip.name); } },
+    }, [icon(ICONS.code)]);
+    const item = el('div', {
+      class: `lib-item${isTop ? ' is-top' : ''}${chip.name === this.active ? ' is-active' : ''}`,
+      title: 'Show in schematic',
+      attrs: { role: 'button', tabindex: '0', 'data-chip': chip.name },
+      on: {
+        click: activate,
+        keydown: (event) => { if (event.key === 'Enter') activate(event); },
+      },
+    }, [
       el('div', { class: 'lib-head' }, [
         el('span', { class: 'lib-name', text: chip.name }),
         isTop ? el('span', { class: 'top-badge', text: 'top' }) : null,
         el('span', { class: 'lib-ports', text: `${chip.inputs.length} in · ${chip.outputs.length} out` }),
+        codeButton,
       ]),
       signature(chip),
     ]);

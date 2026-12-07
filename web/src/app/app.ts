@@ -19,8 +19,11 @@ import { FileController } from '../files/controller';
 import type { Opened } from '../files/session';
 import { shareUrl, sourceFromHash } from './share';
 import { bindShortcuts } from './shortcuts';
+import { findInstancePath } from './chip-locator';
+import { PreviewEngine } from './preview';
 
 const COMPILE_DELAY_MS = 380;
+const WASM_URL = new URL('phdl_engine.wasm', document.baseURI).href;
 
 function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? '' : 's'}`;
@@ -53,6 +56,8 @@ export class App {
   private compileSeq = 0;
   private oscillating = false;
   private readonly files: FileController;
+  private readonly preview = new PreviewEngine(WASM_URL);
+  private instancePaths = new Map<string, string | null>();
 
   constructor(mount: HTMLElement, sharedSource: string | null) {
     this.files = new FileController({ load: (opened) => this.loadDocument(opened), currentSource: () => this.editor.getSource() }, DEFAULT_EXAMPLE.source);
@@ -66,9 +71,13 @@ export class App {
       onHelp: () => this.help.open(),
     });
     this.statusbar = createStatusbar(() => void this.benchmark());
-    this.schematic = new SchematicPanel({ onNavigate: (path) => this.engine?.watch(path) });
+    this.schematic = new SchematicPanel({
+      onNavigate: (path) => this.onSchematicNavigate(path),
+      onInput: (name, hex, width) => void this.engine?.setInput(name, hex, width),
+      onExitPreview: () => this.leavePreview(),
+    });
     this.io = new IoPanel({ onInput: (name, hex, width) => void this.engine?.setInput(name, hex, width) });
-    this.library = new ChipLibrary({ onJump: (name) => this.jumpToChip(name) });
+    this.library = new ChipLibrary({ onOpen: (name) => void this.openChip(name), onJump: (name) => this.jumpToChip(name) });
     this.docs = new DocsDrawer({
       onTry: (code) => this.trySnippet(code),
       onCopied: () => toast('Snippet copied', 'success'),
@@ -102,7 +111,7 @@ export class App {
   }
 
   async start(): Promise<void> {
-    const { engine, reason } = await startEngine(new URL('phdl_engine.wasm', document.baseURI).href);
+    const { engine, reason } = await startEngine(WASM_URL);
     this.engine = engine;
     engine.onTick((event) => this.onTick(event));
     const label = engine.kind === 'wasm' ? 'WASM' : 'DEMO';
@@ -131,6 +140,7 @@ export class App {
   }
 
   private closeOverlays(): boolean {
+    if (this.schematic.closePopover()) return true;
     if (this.files.browser.modal.isOpen) {
       this.files.browser.modal.close();
       return true;
@@ -209,6 +219,9 @@ export class App {
     this.schematic.setStale(null);
     this.schematic.setTopName(result.top);
     this.io.setDesign(result);
+    this.schematic.setSettableInputs(result.inputs.filter((port) => port.name !== result.clock));
+    this.instancePaths.clear();
+    if (this.schematic.isPreview) void this.refreshPreview();
     this.library.setChips(result.chips, result.top);
     this.waveform.clear();
     this.setOscillating(false);
@@ -219,7 +232,8 @@ export class App {
     this.topbar.setCycle(event.state.cycle);
     this.topbar.setHz(event.running ? formatHz(event.hz) : '—', event.running);
     this.io.update(event.state.values);
-    if (event.view || this.design) this.schematic.setView(event.view);
+    if (!this.schematic.isPreview && (event.view || this.design)) this.schematic.setView(event.view);
+    if (!this.schematic.isPreview && event.view) this.library.setActive(event.view.chip);
     if (event.history) this.waveform.append(event.history);
     if (this.running && !event.running && event.state.oscillating) this.setRunning(false);
     this.setOscillating(event.state.oscillating);
@@ -265,6 +279,7 @@ export class App {
   }
 
   private loadDocument(opened: Opened): void {
+    this.schematic.leavePreview();
     this.editor.loadDocument(opened.source);
     this.shell.editorFile.textContent = opened.name;
     this.schematic.navigate('');
@@ -279,6 +294,66 @@ export class App {
   private trySnippet(code: string): void {
     this.docs.close();
     void this.files.openScratch('snippet.phdl', code);
+  }
+
+  private onSchematicNavigate(path: string): void {
+    if (!this.schematic.isPreview) {
+      this.engine?.watch(path);
+      return;
+    }
+    void this.preview.view(path).then((view) => {
+      if (this.schematic.isPreview && this.schematic.currentPath === path) this.schematic.setView(view);
+    });
+  }
+
+  private async openChip(name: string): Promise<void> {
+    if (!this.engine || !this.design) return;
+    const path = name === this.design.top ? '' : await this.instancePathOf(this.engine, name);
+    if (path === null) {
+      await this.showPreview(name);
+      return;
+    }
+    this.schematic.leavePreview();
+    this.schematic.navigate(path);
+  }
+
+  private async instancePathOf(engine: Engine, name: string): Promise<string | null> {
+    const cached = this.instancePaths.get(name);
+    if (cached !== undefined) return cached;
+    const path = await findInstancePath(engine, name);
+    this.instancePaths.set(name, path);
+    return path;
+  }
+
+  private async showPreview(name: string): Promise<void> {
+    const result = await this.preview.open(this.editor.getSource(), name);
+    if (!result.ok) {
+      toast(`Can't preview ${name}`, 'warning', result.errors[0]?.msg ?? 'The chip could not be elaborated on its own.');
+      return;
+    }
+    this.schematic.enterPreview(name);
+    this.library.setActive(name);
+    this.schematic.setView(await this.preview.view(''));
+  }
+
+  private async refreshPreview(): Promise<void> {
+    const name = this.schematic.previewChip;
+    const stillUnused = this.design?.chips.some((chip) => chip.name === name) && name !== this.design?.top;
+    if (!stillUnused) {
+      this.leavePreview();
+      return;
+    }
+    const result = await this.preview.open(this.editor.getSource(), name);
+    if (!result.ok) {
+      this.leavePreview();
+      return;
+    }
+    this.onSchematicNavigate(this.schematic.currentPath);
+  }
+
+  private leavePreview(): void {
+    this.schematic.leavePreview();
+    this.library.setActive('');
   }
 
   private jumpToChip(name: string): void {

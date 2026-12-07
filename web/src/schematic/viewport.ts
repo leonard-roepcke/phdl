@@ -6,6 +6,7 @@ export interface Transform {
 
 const MIN_SCALE = 0.15;
 const MAX_SCALE = 3;
+const TAP_SLOP = 4;
 
 export function clampScale(scale: number): number {
   return Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale));
@@ -25,11 +26,12 @@ export function fitTransform(contentWidth: number, contentHeight: number, boxWid
 
 export class PanZoom {
   private transform: Transform = { scale: 1, tx: 0, ty: 0 };
-  private drag: { pointerX: number; pointerY: number; origin: Transform } | null = null;
+  private drag: { pointerX: number; pointerY: number; origin: Transform; target: Element | null; moved: boolean } | null = null;
 
   constructor(
     private readonly surface: HTMLElement,
     private readonly apply: (transform: Transform, animate: boolean) => void,
+    private readonly onTap: (target: Element) => void = () => undefined,
   ) {
     surface.addEventListener('wheel', (event) => this.onWheel(event), { passive: false });
     surface.addEventListener('pointerdown', (event) => this.onPointerDown(event));
@@ -66,7 +68,7 @@ export class PanZoom {
   private onPointerDown(event: PointerEvent): void {
     if (event.button !== 0 && event.button !== 1) return;
     if (event.button === 0 && (event.target as Element).closest('.node-chip')) return;
-    this.drag = { pointerX: event.clientX, pointerY: event.clientY, origin: this.transform };
+    this.drag = { pointerX: event.clientX, pointerY: event.clientY, origin: this.transform, target: event.button === 0 ? (event.target as Element) : null, moved: false };
     this.surface.setPointerCapture(event.pointerId);
     this.surface.classList.add('is-panning');
   }
@@ -74,13 +76,17 @@ export class PanZoom {
   private onPointerMove(event: PointerEvent): void {
     if (!this.drag) return;
     const { origin, pointerX, pointerY } = this.drag;
+    if (!this.drag.moved && Math.hypot(event.clientX - pointerX, event.clientY - pointerY) < TAP_SLOP) return;
+    this.drag.moved = true;
     this.set({ ...origin, tx: origin.tx + event.clientX - pointerX, ty: origin.ty + event.clientY - pointerY });
   }
 
   private onPointerUp(event: PointerEvent): void {
     if (!this.drag) return;
+    const tapped = !this.drag.moved && event.type === 'pointerup' ? this.drag.target : null;
     this.drag = null;
     this.surface.classList.remove('is-panning');
     if (this.surface.hasPointerCapture(event.pointerId)) this.surface.releasePointerCapture(event.pointerId);
+    if (tapped) this.onTap(tapped);
   }
 }

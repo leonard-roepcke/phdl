@@ -10,6 +10,7 @@ import './styles/app.css';
 import './styles/panels.css';
 import './styles/overlays.css';
 import './styles/files.css';
+import './styles/interact.css';
 import { App, sharedSource } from './app/app';
 
 async function boot(): Promise<void> {

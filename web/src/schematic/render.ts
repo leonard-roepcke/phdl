@@ -27,7 +27,7 @@ function textNode(content: string, attrs: Record<string, string | number>): SVGT
 }
 
 function portDot(port: PlacedPort, side: 'in' | 'out'): SVGElement {
-  return svg('circle', { class: `port-dot port-${side}`, cx: port.cx, cy: port.cy, r: port.width > 1 ? 3.6 : 3 });
+  return svg('circle', { class: `port-dot port-${side}`, cx: port.cx, cy: port.cy, r: port.width > 1 ? 3.6 : 3, 'data-port': port.name });
 }
 
 function portLabel(port: PlacedPort, side: 'in' | 'out', withWidth: boolean): SVGTextElement {

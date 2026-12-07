@@ -5,6 +5,9 @@ import { formatHex, isHigh, parseHex } from '../util/hex';
 import { ICONS } from '../ui/icons';
 import { layoutView, type Layout, type PlacedNode, type PlacedWire } from './layout';
 import { contentBox, movedWirePath, snapped, type Offset } from './arrange';
+import type { ConnectTarget } from '../visual/edit';
+import { createPalette, type PaletteChip, type PaletteItem } from '../visual/palette';
+import { nearestInput, outputPoint, sourceExpr, targetRef } from '../visual/wiring';
 import { renderDefs, renderLayout, type TerminalElements, type WireElements } from './render';
 import { fitTransform, PanZoom, type DragMove, type Transform } from './viewport';
 
@@ -23,6 +26,8 @@ export interface SchematicCallbacks {
   onNavigate(path: string): void;
   onInput(name: string, hexValue: string, width: number): void;
   onPickChip(name: string): void;
+  onVisualAdd(item: PaletteItem): void;
+  onVisualConnect(from: string | null, target: ConnectTarget | null): void;
 }
 
 function structureKey(view: SchematicView): string {
@@ -64,6 +69,9 @@ export class SchematicPanel {
   private path = '';
   private topName = 'top';
   private chips: string[] = [];
+  private view: SchematicView | null = null;
+  private visual = false;
+  private palette: HTMLElement | null = null;
   private settable = new Map<string, PortInfo>();
   private portValues = new Map<string, string | undefined>();
   private popover: InputPopover | null = null;
@@ -114,6 +122,7 @@ export class SchematicPanel {
     if (path === this.path) return;
     this.path = path;
     this.closePopover();
+    this.syncPalette();
     this.renderCrumbs();
     this.markSettable();
     this.callbacks.onNavigate(path);
@@ -137,6 +146,7 @@ export class SchematicPanel {
       return;
     }
     this.overlay.classList.remove('is-visible');
+    this.view = view;
     const key = structureKey(view);
     if (this.rendered?.key !== key) this.rebuild(view, key);
     this.updateValues(view);
@@ -202,15 +212,54 @@ export class SchematicPanel {
     this.fit();
   }
 
+  setVisual(enabled: boolean, chips: PaletteChip[]): void {
+    this.visual = enabled;
+    this.root.classList.toggle('is-visual', enabled);
+    this.palette?.remove();
+    this.palette = enabled ? createPalette(chips, (item) => this.callbacks.onVisualAdd(item)) : null;
+    if (this.palette) this.root.append(this.palette);
+    this.syncPalette();
+  }
+
+  private syncPalette(): void {
+    this.palette?.classList.toggle('is-hidden', this.path !== '');
+  }
+
   private grabNode(target: Element): DragMove | null {
     const id = target.closest<SVGGElement>('.node')?.dataset.id;
     const offsets = this.rendered?.offsets;
     if (!id || !offsets) return null;
+    const port = target.closest<SVGElement>('.port-out')?.dataset.port;
+    if (this.visual && this.path === '' && port !== undefined) return this.drawWire(id, port);
     const origin = offsets.get(id) ?? { x: 0, y: 0 };
-    return (dx, dy) => {
-      offsets.set(id, snapped({ x: origin.x + dx, y: origin.y + dy }));
-      this.placeNode(id);
-      if (this.popover) this.placePopover();
+    return {
+      move: (dx, dy) => {
+        offsets.set(id, snapped({ x: origin.x + dx, y: origin.y + dy }));
+        this.placeNode(id);
+        if (this.popover) this.placePopover();
+      },
+    };
+  }
+
+  private drawWire(node: string, port: string): DragMove | null {
+    const rendered = this.rendered;
+    const start = rendered ? outputPoint(rendered.layout, rendered.offsets, node, port) : null;
+    if (!rendered || !start) return null;
+    const draft = svg('path', { class: 'wire-draft' });
+    this.world.append(draft);
+    let end = start;
+    return {
+      move: (dx, dy) => {
+        end = { x: start.x + dx, y: start.y + dy };
+        const bend = Math.max(30, Math.abs(dx) / 2);
+        draft.setAttribute('d', `M${start.x},${start.y} C${start.x + bend},${start.y} ${end.x - bend},${end.y} ${end.x},${end.y}`);
+      },
+      end: () => {
+        draft.remove();
+        const hit = nearestInput(rendered.layout, rendered.offsets, end.x, end.y, 18 / this.panZoom.current.scale);
+        if (!hit || !this.view) return;
+        this.callbacks.onVisualConnect(sourceExpr(this.view, node, port), targetRef(this.view, hit.node, hit.port));
+      },
     };
   }
 

@@ -31,6 +31,7 @@ export interface SourceEditor {
   revealLine(line: number): void;
   setChipNames(names: string[]): void;
   setVim(enabled: boolean): void;
+  replaceSource(text: string): void;
   focus(): void;
 }
 
@@ -164,6 +165,14 @@ export function createEditor(options: EditorOptions): SourceEditor {
     },
     setChipNames(names) {
       chipNames = names;
+    },
+    replaceSource(text) {
+      const current = view.state.doc.toString();
+      let start = 0;
+      while (start < current.length && start < text.length && current[start] === text[start]) start++;
+      let end = 0;
+      while (end < current.length - start && end < text.length - start && current[current.length - 1 - end] === text[text.length - 1 - end]) end++;
+      view.dispatch({ changes: { from: start, to: current.length - end, insert: text.slice(start, text.length - end) } });
     },
     setVim(enabled) {
       vimEnabled = enabled;

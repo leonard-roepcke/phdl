@@ -12,7 +12,9 @@ import { toast } from '../ui/toast';
 import { DEFAULT_SPEED_INDEX, SPEED_STEPS, formatCount, formatHz } from '../ui/speed';
 import { createShell, type Shell } from './shell';
 import { DEFAULT_EXAMPLE, EXAMPLES, type Example } from './examples';
-import { hasSeenWelcome, loadVim, markWelcomeSeen, saveVim } from './storage';
+import { hasSeenWelcome, loadVim, loadVisual, markWelcomeSeen, saveVim, saveVisual } from './storage';
+import { addInput, addOutput, addPart, connect, type ConnectTarget, type EditResult } from '../visual/edit';
+import type { PaletteItem } from '../visual/palette';
 import { FileController } from '../files/controller';
 import type { Opened } from '../files/session';
 import { shareUrl, sourceFromHash } from './share';
@@ -54,6 +56,7 @@ export class App {
   private readonly chipChoice = new Map<string, string>();
   private readonly tabs: EditorTabs;
   private vimEnabled = loadVim();
+  private visualEnabled = loadVisual();
 
   constructor(mount: HTMLElement, sharedSource: string | null) {
     this.files = new FileController({ load: (opened) => this.loadDocument(opened), currentSource: () => this.editor.getSource(), testTemplate: (name) => testTemplate(name, this.design) }, DEFAULT_EXAMPLE.source);
@@ -67,11 +70,17 @@ export class App {
       onHelp: () => this.help.open(),
     });
     this.tabs = createEditorTabs({ onSelect: (tab) => this.files.switchTab(tab), onRun: () => void this.compileNow() });
-    this.statusbar = createStatusbar(() => void this.benchmark(), () => this.setVim(!this.vimEnabled));
+    this.statusbar = createStatusbar({
+      onBench: () => void this.benchmark(),
+      onToggleVim: () => this.setVim(!this.vimEnabled),
+      onToggleVisual: () => this.setVisual(!this.visualEnabled),
+    });
     this.schematic = new SchematicPanel({
       onNavigate: (path) => this.onSchematicNavigate(path),
       onInput: (name, hex, width) => void this.engine?.setInput(name, hex, width),
       onPickChip: (name) => this.openChip(name),
+      onVisualAdd: (item) => this.onVisualAdd(item),
+      onVisualConnect: (from, target) => this.onVisualConnect(from, target),
     });
     this.docs = new DocsDrawer({
       onTry: (code) => this.trySnippet(code),
@@ -107,6 +116,7 @@ export class App {
       openChip: (name) => this.design?.chips.some((chip) => chip.name === name) && this.openChip(name),
     });
     this.setVim(this.vimEnabled);
+    this.setVisual(this.visualEnabled);
     bindPaneNavigation([
       { root: this.shell.editorHost.parentElement ?? this.shell.editorHost, focus: () => this.editor.focus() },
       { root: this.schematic.root, focus: () => this.schematic.focus() },
@@ -245,6 +255,7 @@ export class App {
     this.schematic.setStale(null);
     this.schematic.setTopName(design.top);
     this.schematic.setChips(design.chips.map((chip) => chip.name));
+    this.syncVisual();
     this.schematic.setSettableInputs(design.inputs.filter((port) => port.name !== design.clock));
     this.schematic.navigate('');
     this.engine?.watch('');
@@ -293,6 +304,7 @@ export class App {
     this.schematic.setStale(null);
     this.schematic.setTopName(result.top);
     this.schematic.setChips(result.chips.map((chip) => chip.name));
+    this.syncVisual();
     this.schematic.setSettableInputs(result.inputs.filter((port) => port.name !== result.clock));
     this.waveform.clear();
     this.setOscillating(false);
@@ -375,6 +387,49 @@ export class App {
     else void this.compileNow();
   }
 
+  private setVisual(enabled: boolean): void {
+    this.visualEnabled = enabled;
+    saveVisual(enabled);
+    this.statusbar.setVisual(enabled);
+    this.syncVisual();
+  }
+
+  private syncVisual(): void {
+    const top = this.design?.top;
+    const chips = (this.design?.chips ?? []).filter((chip) => chip.name !== top).map((chip) => ({ name: chip.name, inputs: chip.inputs.length }));
+    this.schematic.setVisual(this.visualEnabled && this.files.tab === 'design' && top !== undefined, chips);
+  }
+
+  private onVisualAdd(item: PaletteItem): void {
+    if (item.kind === 'input') this.applyVisualEdit((source, chip) => addInput(source, chip));
+    else if (item.kind === 'output') this.applyVisualEdit((source, chip) => addOutput(source, chip));
+    else this.applyVisualEdit((source, chip) => addPart(source, chip, item.callee, item.args));
+  }
+
+  private onVisualConnect(from: string | null, target: ConnectTarget | null): void {
+    if (!from) {
+      toast('This signal has no name yet', 'warning', 'Give it a name in the code first, e.g. x = a & b.');
+      return;
+    }
+    if (!target) {
+      toast('Can\'t connect to this input', 'warning', 'It belongs to an expression without a name; edit it in the code.');
+      return;
+    }
+    this.applyVisualEdit((source, chip) => connect(source, chip, from, target));
+  }
+
+  private applyVisualEdit(change: (source: string, chip: string) => EditResult): void {
+    const chip = this.design?.top;
+    if (!chip || this.files.tab !== 'design') return;
+    const result = change(this.editor.getSource(), chip);
+    if (!result.ok) {
+      toast('Can\'t change that visually', 'warning', result.error);
+      return;
+    }
+    this.editor.replaceSource(result.source);
+    void this.compileNow();
+  }
+
   private setVim(enabled: boolean): void {
     this.vimEnabled = enabled;
     saveVim(enabled);
@@ -385,6 +440,7 @@ export class App {
   private syncTabs(): void {
     this.tabs.setNames(this.files.designName, testNameOf(this.files.designName));
     this.tabs.setActive(this.files.tab);
+    this.syncVisual();
     this.tabs.setBadge(this.files.tab === 'test' ? 'design' : 'test', '', 'idle');
   }
 

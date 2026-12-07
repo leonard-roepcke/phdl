@@ -7,13 +7,15 @@ import { deflateSync } from 'node:zlib';
 const [, , designPath, chip, clicks = '', shotPath = 'real-app-test.png'] = process.argv;
 const port = process.env.PORT ?? '5199';
 const encoded = deflateSync(readFileSync(designPath)).toString('base64url');
-const browser = spawn('chromium', ['--headless=new', '--remote-debugging-port=9334', `--user-data-dir=${mkdtempSync(join(tmpdir(), 'phdl-real-app-test-'))}`, 'about:blank'], { stdio: 'ignore' });
+const profile = mkdtempSync(join(tmpdir(), 'phdl-real-app-test-'));
+const browser = spawn('chromium', ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
 async function connect() {
   for (let attempt = 0; attempt < 40; attempt++) {
     try {
-      const targets = await (await fetch('http://127.0.0.1:9334/json')).json();
+      const debugPort = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0];
+      const targets = await (await fetch(`http://127.0.0.1:${debugPort}/json`)).json();
       const page = targets.find((target) => target.type === 'page');
       if (page) return new WebSocket(page.webSocketDebuggerUrl);
     } catch {}
@@ -32,7 +34,7 @@ socket.addEventListener('message', (event) => {
 });
 const send = (method, params = {}) => new Promise((done) => { const id = nextId++; pending.set(id, done); socket.send(JSON.stringify({ id, method, params })); });
 const evaluate = async (expression) => (await send('Runtime.evaluate', { expression, returnByValue: true })).result?.result?.value;
-const terminals = () => evaluate(`[...document.querySelectorAll('.terminal')].map((node) => node.dataset.id + '=' + node.querySelector('.terminal-value').textContent.trim()).join(' ')`);
+const terminals = () => evaluate(`[...document.querySelectorAll('.terminal')].map((node) => node.dataset.id + '=' + node.querySelector('.terminal-value').textContent.trim()).join(' ') + ' | gate delay ' + (document.querySelector('.gate-delay-toggle')?.getAttribute('aria-pressed') ?? '?') + ' | cycle ' + document.querySelector('.meter-value')?.textContent`);
 
 function selectorFor(id) {
   return id.startsWith('css:') ? id.slice(4) : `.terminal[data-id="${id}"] .terminal-frame`;
@@ -62,5 +64,6 @@ for (const id of clicks.split(',').filter(Boolean)) {
 const shot = await send('Page.captureScreenshot', { format: 'png' });
 writeFileSync(shotPath, Buffer.from(shot.result.data, 'base64'));
 console.log('screenshot:', shotPath);
+await send('Browser.close');
 browser.kill();
 process.exit(0);

@@ -77,3 +77,19 @@ fn turning_delay_off_settles_instantly() {
     set(&mut engine, "inp", 0);
     assert_eq!(get(&engine, "out"), 1);
 }
+
+#[test]
+fn three_inverters_into_and_pulse_for_three_ticks() {
+    let mut engine = compiled("
+chip Main(a) -> out:
+    out = not not not a and a
+");
+    engine.set_gate_delay(true);
+    set(&mut engine, "a", 1);
+    let mut trace = Vec::new();
+    for _ in 0..5 {
+        engine.cycle(1);
+        trace.push(get(&engine, "out"));
+    }
+    assert_eq!(trace, [1, 1, 1, 0, 0]);
+}

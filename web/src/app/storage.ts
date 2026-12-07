@@ -26,7 +26,7 @@ export const loadVim = (): boolean => read(VIM_KEY) === '1';
 export const saveVim = (enabled: boolean): void => write(VIM_KEY, enabled ? '1' : '0');
 export const loadVisual = (): boolean => read(VISUAL_KEY) === '1';
 export const saveVisual = (enabled: boolean): void => write(VISUAL_KEY, enabled ? '1' : '0');
-export const loadGateDelay = (): boolean => read(GATE_DELAY_KEY) === '1';
+export const loadGateDelay = (): boolean => read(GATE_DELAY_KEY) !== '0';
 export const saveGateDelay = (enabled: boolean): void => write(GATE_DELAY_KEY, enabled ? '1' : '0');
 
 export function loadLayout(): Record<string, number> {

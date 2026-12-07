@@ -4,7 +4,7 @@ description: Test a phdl change from the user's side in the real browser app (WA
 ---
 
 1. Rebuild the engine for the browser: `scripts/build-wasm.sh` (from the repo root).
-2. Start the dev server in the background: `cd web && npx vite --port 5199 --strictPort`.
+2. Start the dev server in the background: `cd web && npx vite --port 5199 --strictPort` (or set `APP_URL=https://leonard-roepcke.github.io/phdl/` to test the deployed site).
 3. Write a `.phdl` design that exercises the change to a scratch file.
 4. Drive the app: `node .claude/skills/real-app-test/drive.mjs <design.phdl> <TopChip> <clicks> <screenshot.png>`
    - `<clicks>`: comma-separated terminal ids to click in order, e.g. `in:j,in:k,in:c,in:c` (single-bit inputs toggle on click). Use `css:<selector>` to click any element (e.g. `css:.gate-delay-toggle`, `css:button[title^="Step"]`) and `wait:<ms>` to pause.

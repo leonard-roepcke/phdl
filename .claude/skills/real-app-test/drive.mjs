@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
 
 const [, , designPath, chip, clicks = '', shotPath = 'real-app-test.png'] = process.argv;
-const port = process.env.PORT ?? '5199';
+const appUrl = process.env.APP_URL ?? `http://localhost:${process.env.PORT ?? '5199'}/`;
 const encoded = deflateSync(readFileSync(designPath)).toString('base64url');
 const profile = mkdtempSync(join(tmpdir(), 'phdl-real-app-test-'));
 const browser = spawn('chromium', ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
@@ -52,7 +52,7 @@ async function click(id) {
 
 await send('Emulation.setDeviceMetricsOverride', { width: 1600, height: 1000, deviceScaleFactor: 1, mobile: false });
 await send('Page.addScriptToEvaluateOnNewDocument', { source: "localStorage.setItem('phdl.welcomed.v1', '1')" });
-await send('Page.navigate', { url: `http://localhost:${port}/#code=${encoded}` });
+await send('Page.navigate', { url: `${appUrl}#code=${encoded}` });
 await wait(4000);
 await evaluate(`(() => { const select = document.querySelector('.chip-select'); select.value = ${JSON.stringify(chip)}; select.dispatchEvent(new Event('change')); })()`);
 await wait(2500);

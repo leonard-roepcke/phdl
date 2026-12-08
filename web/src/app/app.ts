@@ -28,6 +28,8 @@ import { createEditorTabs, type EditorTabs } from '../ui/editor-tabs';
 import { runSuite, type SuiteResult } from '../testing/runner';
 import { testTemplate } from '../testing/template';
 import { defaultChip, definesChip, withoutTopDirective, withTopDirective } from './chip-locator';
+import { readLayout, withoutLayout, writeLayout } from '../schematic/saved-layout';
+import type { Offset } from '../schematic/arrange';
 
 const COMPILE_DELAY_MS = 380;
 const WASM_URL = new URL('phdl_engine.wasm', document.baseURI).href;
@@ -59,6 +61,7 @@ export class App {
   private vimEnabled = loadVim();
   private visualEnabled = loadVisual();
   private gateDelay = loadGateDelay();
+  private compiledSource = '';
 
   constructor(mount: HTMLElement, sharedSource: string | null) {
     this.files = new FileController({ load: (opened) => this.loadDocument(opened), currentSource: () => this.editor.getSource(), testTemplate: (name) => testTemplate(name, this.design) }, DEFAULT_EXAMPLE.source);
@@ -86,6 +89,8 @@ export class App {
       onVisualConnect: (from, target, chip) => this.onVisualConnect(from, target, chip),
       onVisualDelete: (target, chip) => this.onVisualDelete(target, chip),
       onVisualMove: (from, to, chip) => this.onVisualMove(from, to, chip),
+      savedLayout: (chip) => (this.files.tab === 'design' ? readLayout(this.editor.getSource(), chip) : null),
+      onArrange: (chip, positions) => this.saveLayout(chip, positions),
     });
     this.docs = new DocsDrawer({
       onTry: (code) => this.trySnippet(code),
@@ -194,8 +199,17 @@ export class App {
     this.schematic.navigate(parts.slice(0, -1).join('/'));
   }
 
+  private saveLayout(chip: string, positions: Map<string, Offset> | null): void {
+    if (this.files.tab !== 'design') return;
+    const source = this.editor.getSource();
+    if (!positions && !readLayout(source, chip)) return;
+    const next = writeLayout(source, chip, positions);
+    if (next !== source) this.editor.replaceSource(next, false);
+  }
+
   private onSourceChange(source: string): void {
     this.files.edited(source);
+    if (withoutLayout(source) === withoutLayout(this.compiledSource)) return;
     this.topbar.setStatus('busy', 'Editing…');
     if (this.compileTimer !== null) clearTimeout(this.compileTimer);
     this.compileTimer = setTimeout(() => void this.compileNow(), COMPILE_DELAY_MS);
@@ -211,6 +225,7 @@ export class App {
       return;
     }
     const wasRunning = this.running;
+    this.compiledSource = this.editor.getSource();
     this.topbar.setStatus('busy', 'Compiling…');
     const result = await this.compileSource(this.engine);
     if (seq !== this.compileSeq) return;

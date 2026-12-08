@@ -69,10 +69,29 @@ async function drag(spec) {
 
 const rects = () => evaluate(`[...document.querySelectorAll('.schematic-surface .node')].map((node) => { const rect = node.getBoundingClientRect(); return (node.dataset.id.includes(':') ? node.dataset.id : node.textContent.trim().slice(0, 10)) + '@' + Math.round(rect.x) + ',' + Math.round(rect.y); }).join(' ')`);
 
+async function pressCtrl(key) {
+  const code = `Key${key.toUpperCase()}`;
+  const keyCode = key.toUpperCase().charCodeAt(0);
+  for (const type of ['keyDown', 'keyUp']) {
+    await send('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode: keyCode, modifiers: 2 });
+  }
+  await wait(600);
+}
+
+async function reload() {
+  await send('Page.reload');
+  await wait(1000);
+  await until(`document.querySelectorAll('.schematic-surface .node').length > 0`, 'schematic after reload');
+  await wait(1500);
+}
+
 async function click(id) {
   if (id.startsWith('wait:')) return wait(Number(id.slice(5)));
   if (id.startsWith('drag:')) return drag(id.slice(5));
   if (id === 'rects') return console.log('  rects:', await rects());
+  if (id.startsWith('eval:')) return console.log('  eval:', JSON.stringify(await evaluate(id.slice(5))));
+  if (id.startsWith('ctrl+')) return pressCtrl(id.slice(5));
+  if (id === 'reload') return reload();
   const box = await evaluate(`(() => { const rect = document.querySelector(${JSON.stringify(selectorFor(id))})?.getBoundingClientRect(); return rect && [rect.x + rect.width / 2, rect.y + rect.height / 2]; })()`);
   if (!box) throw new Error(`no terminal ${id}`);
   for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {

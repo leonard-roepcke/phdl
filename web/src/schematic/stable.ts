@@ -27,7 +27,7 @@ export function nodeIdentities(view: SchematicView): Map<string, string> {
   return identities;
 }
 
-function absolutePositions(previous: Placement): Map<string, Offset> {
+export function absolutePositions(previous: Placement): Map<string, Offset> {
   const positions = new Map<string, Offset>();
   for (const node of previous.layout.nodes) {
     const identity = previous.identities.get(node.id);
@@ -65,8 +65,7 @@ function freeOffset(node: PlacedNode, taken: Rect[]): Offset {
   return offset;
 }
 
-export function carriedOffsets(previous: Placement, layout: Layout, identities: Map<string, string>): Map<string, Offset> {
-  const positions = absolutePositions(previous);
+export function offsetsFromPositions(positions: Map<string, Offset>, layout: Layout, identities: Map<string, string>): Map<string, Offset> {
   const offsets = new Map<string, Offset>();
   const fresh: PlacedNode[] = [];
   for (const node of layout.nodes) {

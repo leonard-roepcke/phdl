@@ -10,7 +10,7 @@ import { createPalette, type PaletteChip, type PaletteItem } from '../visual/pal
 import { VisualLayer } from '../visual/layer';
 import type { RemoveTarget } from '../visual/remove';
 import { renderDefs, renderLayout, type TerminalElements, type WireElements } from './render';
-import { carriedOffsets, nodeIdentities } from './stable';
+import { absolutePositions, nodeIdentities, offsetsFromPositions } from './stable';
 import { fitTransform, PanZoom, type DragMove, type Transform } from './viewport';
 
 interface Rendered {
@@ -30,6 +30,8 @@ export interface SchematicCallbacks {
   onNavigate(path: string): void;
   onInput(name: string, hexValue: string, width: number): void;
   onPickChip(name: string): void;
+  savedLayout(chip: string): Map<string, Offset> | null;
+  onArrange(chip: string, positions: Map<string, Offset> | null): void;
   onVisualAdd(item: PaletteItem, chip: string): void;
   onVisualConnect(from: string | null, target: ConnectTarget | null, chip: string): void;
   onVisualDelete(target: RemoveTarget | null, chip: string): void;
@@ -212,7 +214,9 @@ export class SchematicPanel {
       void this.world.getBoundingClientRect();
       this.world.classList.add('enter');
     }
-    const arrangement = this.rendered && edited ? carriedOffsets(this.rendered, layout, identities) : (this.arrangements.get(view.chip) ?? new Map<string, Offset>());
+    const saved = this.callbacks.savedLayout(view.chip);
+    const remembered = saved ?? (this.rendered && edited ? absolutePositions(this.rendered) : null);
+    const arrangement = remembered ? offsetsFromPositions(remembered, layout, identities) : (this.arrangements.get(view.chip) ?? new Map<string, Offset>());
     this.arrangements.set(view.chip, arrangement);
     this.rendered = {
       key,
@@ -230,6 +234,12 @@ export class SchematicPanel {
     this.closePopover();
     this.markSettable();
     if (!edited) this.fit(false);
+    if (saved || (this.visual && edited)) this.saveArrangement();
+  }
+
+  private saveArrangement(): void {
+    if (!this.rendered || !this.view) return;
+    this.callbacks.onArrange(this.view.chip, absolutePositions(this.rendered));
   }
 
   resetArrangement(): void {
@@ -237,6 +247,7 @@ export class SchematicPanel {
     const ids = [...this.rendered.offsets.keys()];
     this.rendered.offsets.clear();
     ids.forEach((id) => this.placeNode(id));
+    if (this.view) this.callbacks.onArrange(this.view.chip, null);
     this.fit();
   }
 
@@ -287,6 +298,7 @@ export class SchematicPanel {
         this.placeNode(id);
         if (this.popover) this.placePopover();
       },
+      end: () => this.saveArrangement(),
     };
   }
 

@@ -1,4 +1,5 @@
-import { Compartment, EditorState, type Extension, type Text } from '@codemirror/state';
+import { Compartment, EditorState, Transaction, type Extension, type Text } from '@codemirror/state';
+import { hiddenLayoutLines } from './hidden-layout';
 import { vim } from '@replit/codemirror-vim';
 import { watchVimMode } from './vim';
 import {
@@ -31,7 +32,7 @@ export interface SourceEditor {
   revealLine(line: number): void;
   setChipNames(names: string[]): void;
   setVim(enabled: boolean): void;
-  replaceSource(text: string): void;
+  replaceSource(text: string, undoable?: boolean): void;
   focus(): void;
 }
 
@@ -71,6 +72,7 @@ function completionSource(chipNames: () => string[]) {
 
 function baseExtensions(options: EditorOptions, chipNames: () => string[]): Extension[] {
   return [
+    hiddenLayoutLines(),
     lineNumbers(),
     highlightActiveLineGutter(),
     highlightSpecialChars(),
@@ -166,13 +168,13 @@ export function createEditor(options: EditorOptions): SourceEditor {
     setChipNames(names) {
       chipNames = names;
     },
-    replaceSource(text) {
+    replaceSource(text, undoable = true) {
       const current = view.state.doc.toString();
       let start = 0;
       while (start < current.length && start < text.length && current[start] === text[start]) start++;
       let end = 0;
       while (end < current.length - start && end < text.length - start && current[current.length - 1 - end] === text[text.length - 1 - end]) end++;
-      view.dispatch({ changes: { from: start, to: current.length - end, insert: text.slice(start, text.length - end) } });
+      view.dispatch({ changes: { from: start, to: current.length - end, insert: text.slice(start, text.length - end) }, annotations: Transaction.addToHistory.of(undoable) });
     },
     setVim(enabled) {
       vimEnabled = enabled;

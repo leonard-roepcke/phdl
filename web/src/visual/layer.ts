@@ -93,11 +93,11 @@ export class VisualLayer {
   private moveWire(wire: PlacedWire, start: { x: number; y: number }, grip: { x: number; y: number }): DragMove | null {
     const { view } = this.context();
     if (!view) return null;
-    const original = this.world.querySelector(`.wire[data-index="${wire.index}"]`);
-    original?.classList.add('is-detached');
+    const originals = [...this.world.querySelectorAll(`.wire[data-index="${wire.index}"]`)];
+    originals.forEach((original) => original.classList.add('is-detached'));
     const from = targetRef(view, wire.to, wire.toPort);
     return this.dragDraft(start, grip, (hit, draft, end) => {
-      original?.classList.remove('is-detached');
+      originals.forEach((original) => original.classList.remove('is-detached'));
       if (hit && hit.node === wire.to && hit.port === wire.toPort) {
         draft.remove();
         return;

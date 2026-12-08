@@ -9,6 +9,7 @@ const INVERTED = new Set(['nand', 'nor', 'xnor', 'not']);
 
 export interface WireElements {
   group: SVGGElement;
+  xray: SVGGElement;
   paths: SVGPathElement[];
   slice: SVGTextElement | null;
   label: SVGTextElement | null;
@@ -167,13 +168,16 @@ export function renderWire(wire: PlacedWire, sliceLabel: string | undefined): Wi
   const group = svg('g', { class: `wire ${bus ? 'is-bus' : 'is-bit'}${wire.back ? ' is-back' : ''}`, 'data-index': wire.index });
   const paths = ['wire-hit', 'wire-halo', 'wire-core', 'wire-flow'].map((name) => svg('path', { class: name, d: wire.d }));
   group.append(...paths);
+  const xrayPath = svg('path', { class: 'wire-core', d: wire.d });
+  const xray = svg('g', { class: `wire wire-xray ${bus ? 'is-bus' : 'is-bit'}`, 'data-index': wire.index }, [xrayPath]);
+  paths.push(xrayPath);
   const slice = sliceLabel ? textNode(sliceLabel, { class: 'wire-slice', x: wire.end.cx - 10, y: wire.end.cy - 6, 'text-anchor': 'end' }) : null;
   if (slice) group.append(slice);
-  if (!bus || !wire.showValue) return { group, paths, slice, label: null, labelBox: null };
+  if (!bus || !wire.showValue) return { group, xray, paths, slice, label: null, labelBox: null };
   const labelBox = svg('rect', { class: 'wire-label-box', x: wire.start.cx + 8, y: wire.start.cy - 19, height: 15, rx: 4, width: 30 });
   const label = textNode('', { class: 'wire-label', x: wire.start.cx + 13, y: wire.start.cy - 8 });
   group.append(labelBox, label);
-  return { group, paths, slice, label, labelBox };
+  return { group, xray, paths, slice, label, labelBox };
 }
 
 export function renderDefs(): SVGDefsElement {
@@ -197,17 +201,20 @@ export function renderDefs(): SVGDefsElement {
 export function renderLayout(layout: Layout, sliceLabels: (index: number) => string | undefined): {
   wires: SVGGElement;
   nodes: SVGGElement;
+  xray: SVGGElement;
   wireElements: Map<number, WireElements>;
   terminals: Map<string, TerminalElements>;
 } {
   const wireLayer = svg('g', { class: 'wire-layer' });
   const nodeLayer = svg('g', { class: 'node-layer' });
+  const xrayLayer = svg('g', { class: 'wire-xray-layer' });
   const wireElements = new Map<number, WireElements>();
   const terminals = new Map<string, TerminalElements>();
   for (const wire of layout.wires) {
     const elements = renderWire(wire, sliceLabels(wire.index));
     wireElements.set(wire.index, elements);
     wireLayer.append(elements.group);
+    xrayLayer.append(elements.xray);
   }
   for (const node of layout.nodes) {
     if (node.role === 'input' || node.role === 'output') {
@@ -218,5 +225,5 @@ export function renderLayout(layout: Layout, sliceLabels: (index: number) => str
     }
     nodeLayer.append(renderNode(node));
   }
-  return { wires: wireLayer, nodes: nodeLayer, wireElements, terminals };
+  return { wires: wireLayer, nodes: nodeLayer, xray: xrayLayer, wireElements, terminals };
 }

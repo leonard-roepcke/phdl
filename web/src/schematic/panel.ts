@@ -206,7 +206,7 @@ export class SchematicPanel {
     const edited = this.rendered?.scope === scope;
     clear(this.world);
     this.layer.select(null);
-    this.world.append(output.wires, output.nodes);
+    this.world.append(output.wires, output.nodes, output.xray);
     if (!edited) {
       this.world.classList.remove('enter');
       void this.world.getBoundingClientRect();
@@ -315,6 +315,7 @@ export class SchematicPanel {
       if (!elements) return;
       const high = isHigh(edge.value);
       elements.group.classList.toggle('is-high', high);
+      elements.xray.classList.toggle('is-high', high);
       if (!elements.label || !elements.labelBox) return;
       const text = formatHex(parseHex(edge.value), edge.width);
       if (elements.label.textContent === text) return;

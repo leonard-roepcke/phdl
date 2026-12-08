@@ -38,3 +38,67 @@ pub fn set(engine: &mut Engine, name: &str, value: u64) {
 pub fn state(engine: &mut Engine) -> Value {
     serde_json::from_str(&engine.state()).expect("valid json")
 }
+
+pub fn compiled_lang(lang: phdl_engine::lang::Lang, src: &str) -> Engine {
+    let mut engine = Engine::new();
+    let (ok, json) = engine.compile_lang(lang, src, None);
+    assert!(ok, "compile failed: {json}\n--- source ---\n{src}");
+    engine
+}
+
+fn ports(engine: &mut Engine, src: &str, lang: phdl_engine::lang::Lang) -> Value {
+    let (_, json) = engine.compile_lang(lang, src, None);
+    serde_json::from_str(&json).expect("valid json")
+}
+
+fn next_random(seed: &mut u64) -> u64 {
+    *seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+    *seed >> 33
+}
+
+pub fn assert_equivalent(
+    left: (phdl_engine::lang::Lang, &str),
+    right: (phdl_engine::lang::Lang, &str),
+    steps: usize,
+) {
+    let mut first = Engine::new();
+    let mut second = Engine::new();
+    let info = ports(&mut first, left.1, left.0);
+    assert_eq!(info["ok"], true, "left does not compile: {info}\n{}", left.1);
+    let other = ports(&mut second, right.1, right.0);
+    assert_eq!(other["ok"], true, "right does not compile: {other}\n{}", right.1);
+    let inputs: Vec<(String, u64)> = info["inputs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|port| (port["name"].as_str().unwrap().to_string(), port["width"].as_u64().unwrap()))
+        .collect();
+    let outputs: Vec<String> = info["outputs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|port| port["name"].as_str().unwrap().to_string())
+        .collect();
+    let mut seed = 7u64;
+    for step in 0..steps {
+        for (name, width) in &inputs {
+            let mask = if *width >= 64 { u64::MAX } else { (1u64 << width) - 1 };
+            let value = next_random(&mut seed) & mask;
+            first.set_input(name, value);
+            second.set_input(name, value);
+        }
+        if step % 2 == 1 {
+            first.cycle(1);
+            second.cycle(1);
+        }
+        for name in &outputs {
+            assert_eq!(
+                first.value(name),
+                second.value(name),
+                "output '{name}' differs at step {step}\n--- left ---\n{}\n--- right ---\n{}",
+                left.1,
+                right.1
+            );
+        }
+    }
+}

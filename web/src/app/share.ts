@@ -1,4 +1,8 @@
+import type { SharedDesign } from '../files/controller';
+import { LANGS, type Lang } from '../files/project';
+
 const HASH_KEY = 'code=';
+const LANG_KEY = '&lang=';
 
 function toBase64Url(bytes: Uint8Array): string {
   let binary = '';
@@ -29,17 +33,19 @@ export async function decodeSource(encoded: string): Promise<string> {
   return new TextDecoder().decode(bytes);
 }
 
-export async function shareUrl(source: string): Promise<string> {
+export async function shareUrl(source: string, lang: Lang): Promise<string> {
   const url = new URL(window.location.href);
-  url.hash = HASH_KEY + (await encodeSource(source));
+  url.hash = HASH_KEY + (await encodeSource(source)) + (lang === 'phdl' ? '' : LANG_KEY + lang);
   return url.toString();
 }
 
-export async function sourceFromHash(hash: string): Promise<string | null> {
+export async function sharedFromHash(hash: string): Promise<SharedDesign | null> {
   const raw = hash.replace(/^#/, '');
   if (!raw.startsWith(HASH_KEY)) return null;
+  const [code, langPart] = raw.slice(HASH_KEY.length).split(LANG_KEY);
+  const lang = LANGS.find((candidate) => candidate === langPart) ?? 'phdl';
   try {
-    return await decodeSource(raw.slice(HASH_KEY.length));
+    return { source: await decodeSource(code), lang };
   } catch {
     return null;
   }

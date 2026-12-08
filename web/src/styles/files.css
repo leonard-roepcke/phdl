@@ -611,3 +611,24 @@
   border-radius: 0 0 6px 6px;
   padding-top: 10px;
 }
+
+.file-lang {
+  padding: 1px 6px;
+  border-radius: 99px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-3);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.project-file.is-empty .menu-row-label {
+  color: var(--text-3);
+}
+
+.project-file.is-static {
+  cursor: default;
+}
+
+.project-file.is-static:hover {
+  background: none;
+}

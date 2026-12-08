@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-import type { EngineCore, HistoryChunk, RunSpeed } from './types';
+import type { CompileResult, EngineCore, HistoryChunk, RunSpeed } from './types';
 import type { FromWorker, RequestMessage, ToWorker } from './protocol';
 import { MockEngine } from './mock-core';
 import { loadWasmCore, looksLikeWasm } from './wasm-core';
@@ -131,17 +131,24 @@ function benchmark(cycles: number): { cycles: number; gate_evals: number; ms: nu
   return { ...result, ms: performance.now() - start };
 }
 
+function compileWith(run: () => CompileResult): CompileResult {
+  stopRun();
+  const result = run();
+  compiled = compiled || result.ok;
+  historyCursor = 0;
+  return result;
+}
+
 async function handleRequest(message: RequestMessage): Promise<unknown> {
   switch (message.type) {
     case 'init':
       return initCore(message.args.wasmUrl);
-    case 'compile': {
-      stopRun();
-      const result = core.compile(message.args.source);
-      compiled = compiled || result.ok;
-      historyCursor = 0;
-      return result;
-    }
+    case 'compile':
+      return compileWith(() => core.compile(message.args.source));
+    case 'compileLang':
+      return compileWith(() => core.compileLang(message.args.lang, message.args.source, message.args.top));
+    case 'translate':
+      return core.translate(message.args.from, message.args.to, message.args.source);
     case 'setInput':
       core.setInput(message.args.name, message.args.hexValue, message.args.width);
       return null;
@@ -162,7 +169,7 @@ async function handleRequest(message: RequestMessage): Promise<unknown> {
   }
 }
 
-const MUTATING = new Set(['compile', 'setInput', 'step', 'reset', 'bench', 'setGateDelay']);
+const MUTATING = new Set(['compile', 'compileLang', 'setInput', 'step', 'reset', 'bench', 'setGateDelay']);
 
 async function onRequest(message: RequestMessage): Promise<void> {
   try {

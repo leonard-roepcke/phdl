@@ -1,53 +1,55 @@
 import type { Offset } from './arrange.ts';
 
-export const LAYOUT_TAG = '#@layout';
+export type LayoutData = Record<string, Record<string, [number, number]>>;
 
-const LINE = /^#@layout\s+(\S+)\s+(\{.*\})\s*$/;
+const LEGACY_LINE = /^#@layout\s+(\S+)\s+(\{.*\})\s*$/;
 
-function parsePositions(json: string): Map<string, Offset> | null {
+function isPoint(value: unknown): value is [number, number] {
+  return Array.isArray(value) && value.length === 2 && value.every((item) => typeof item === 'number');
+}
+
+function positionsOf(value: unknown): Record<string, [number, number]> {
+  if (typeof value !== 'object' || value === null) return {};
+  return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, [number, number]] => isPoint(entry[1])));
+}
+
+export function parseLayout(text: string): LayoutData {
   try {
-    const data = JSON.parse(json) as Record<string, unknown>;
-    const positions = new Map<string, Offset>();
-    for (const [identity, value] of Object.entries(data)) {
-      if (!Array.isArray(value) || value.length !== 2 || !value.every((item) => typeof item === 'number')) continue;
-      positions.set(identity, { x: value[0], y: value[1] });
-    }
-    return positions;
+    const data: unknown = JSON.parse(text);
+    if (typeof data !== 'object' || data === null) return {};
+    return Object.fromEntries(Object.entries(data).map(([chip, value]) => [chip, positionsOf(value)]));
   } catch {
-    return null;
+    return {};
   }
 }
 
-export function isLayoutLine(line: string): boolean {
-  return line.startsWith(LAYOUT_TAG);
+export function formatLayout(data: LayoutData): string {
+  const entries = Object.entries(data).filter(([, positions]) => Object.keys(positions).length > 0);
+  if (entries.length === 0) return '';
+  return `{\n${entries.map(([chip, positions]) => `  ${JSON.stringify(chip)}: ${JSON.stringify(positions)}`).join(',\n')}\n}\n`;
 }
 
-export function withoutLayout(source: string): string {
-  return source
-    .split('\n')
-    .filter((line) => !isLayoutLine(line))
-    .join('\n')
-    .trimEnd();
+export function readLayout(text: string, chip: string): Map<string, Offset> | null {
+  const positions = parseLayout(text)[chip];
+  if (!positions) return null;
+  return new Map(Object.entries(positions).map(([identity, [x, y]]) => [identity, { x, y }]));
 }
 
-export function readLayout(source: string, chip: string): Map<string, Offset> | null {
-  for (const line of source.split('\n')) {
-    const match = LINE.exec(line);
-    if (match && match[1] === chip) return parsePositions(match[2]);
-  }
-  return null;
+export function writeLayout(text: string, chip: string, positions: Map<string, Offset> | null): string {
+  const data = parseLayout(text);
+  delete data[chip];
+  if (positions) data[chip] = Object.fromEntries([...positions].map(([identity, offset]) => [identity, [Math.round(offset.x), Math.round(offset.y)]]));
+  return formatLayout(data);
 }
 
-function layoutLine(chip: string, positions: Map<string, Offset>): string {
-  const data = Object.fromEntries([...positions].map(([identity, offset]) => [identity, [Math.round(offset.x), Math.round(offset.y)]]));
-  return `${LAYOUT_TAG} ${chip} ${JSON.stringify(data)}`;
-}
-
-export function writeLayout(source: string, chip: string, positions: Map<string, Offset> | null): string {
+export function extractLegacyLayout(source: string): { source: string; layout: string } {
   const lines = source.split('\n');
-  const code = lines.filter((line) => !isLayoutLine(line));
-  const others = lines.filter((line) => isLayoutLine(line) && LINE.exec(line)?.[1] !== chip);
-  const layouts = positions ? [...others, layoutLine(chip, positions)] : others;
-  const body = code.join('\n').trimEnd();
-  return layouts.length > 0 ? `${body}\n\n${layouts.join('\n')}\n` : `${body}\n`;
+  const data: LayoutData = {};
+  for (const line of lines) {
+    const match = LEGACY_LINE.exec(line);
+    if (match) data[match[1]] = parseLayout(`{"chip":${match[2]}}`).chip ?? {};
+  }
+  if (!lines.some((line) => line.startsWith('#@layout'))) return { source, layout: '' };
+  const code = lines.filter((line) => !line.startsWith('#@layout')).join('\n').trimEnd();
+  return { source: `${code}\n`, layout: formatLayout(data) };
 }

@@ -6,6 +6,7 @@ import type {
   RunSpeed,
   SchematicView,
   TickEvent,
+  TranslateResult,
 } from './types';
 import type { CommandMessage, FromWorker, RequestMap, RequestType } from './protocol';
 
@@ -38,6 +39,14 @@ class WorkerEngine implements Engine {
 
   compile(source: string): Promise<CompileResult> {
     return this.request('compile', { source });
+  }
+
+  compileLang(lang: number, source: string, top: string): Promise<CompileResult> {
+    return this.request('compileLang', { lang, source, top });
+  }
+
+  translate(from: number, to: number, source: string): Promise<TranslateResult> {
+    return this.request('translate', { from, to, source });
   }
 
   async setInput(name: string, hexValue: string, width: number): Promise<void> {

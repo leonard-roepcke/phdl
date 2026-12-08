@@ -1,13 +1,23 @@
-use super::Translation;
-use super::graph::DesignGraph;
-use crate::error::{Res, Span, fail};
+mod affine;
+mod ast;
+mod clocks;
+mod emit;
+mod emit_bits;
+mod emit_ops;
+mod lexer;
+mod lower;
+mod lower_expr;
+mod lower_ops;
+mod lower_process;
+mod lower_stmt;
+mod lower_target;
+mod names;
+mod parse_expr;
+mod parse_stmt;
+mod parser;
+mod process;
+mod rom;
+mod scope;
 
-pub fn to_phdl(src: &str) -> Res<Translation> {
-    let _ = src;
-    fail(Span::new(1, 1, 2), "vhdl is not supported yet")
-}
-
-pub fn from_graph(graph: &DesignGraph) -> Res<String> {
-    let _ = graph;
-    fail(Span::new(1, 1, 2), "vhdl is not supported yet")
-}
+pub use emit::from_graph;
+pub use lower::to_phdl;

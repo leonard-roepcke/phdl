@@ -1,5 +1,4 @@
 import { Compartment, EditorState, Transaction, type Extension, type Text } from '@codemirror/state';
-import { hiddenLayoutLines } from './hidden-layout';
 import { vim } from '@replit/codemirror-vim';
 import { watchVimMode } from './vim';
 import {
@@ -19,7 +18,8 @@ import { bracketMatching, foldGutter, indentOnInput, indentUnit, syntaxHighlight
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete';
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
 import { lintGutter, setDiagnostics, type Diagnostic } from '@codemirror/lint';
-import { BUILTINS, KEYWORDS, phdlHighlightStyle, phdlLanguage } from './language';
+import { phdlHighlightStyle } from './language';
+import { completionWords, languageFor, type EditorMode } from './languages';
 import { editorTheme } from './theme';
 import type { SourceMessage } from '../engine/types';
 
@@ -27,7 +27,7 @@ export interface SourceEditor {
   readonly view: EditorView;
   getSource(): string;
   setSource(text: string): void;
-  loadDocument(text: string): void;
+  loadDocument(text: string, mode: EditorMode): void;
   showMessages(errors: SourceMessage[], warnings: SourceMessage[], infos?: SourceMessage[]): void;
   revealLine(line: number): void;
   setChipNames(names: string[]): void;
@@ -39,6 +39,7 @@ export interface SourceEditor {
 interface EditorOptions {
   parent: HTMLElement;
   initial: string;
+  mode: EditorMode;
   onChange(source: string): void;
   onCompile(): void;
   onCursor(line: number, col: number): void;
@@ -56,23 +57,23 @@ function toDiagnostic(doc: Text, message: SourceMessage, severity: 'error' | 'wa
   return { ...span, severity, message: message.msg, source: 'phdl' };
 }
 
-function completionSource(chipNames: () => string[]) {
+function completionSource(chipNames: () => string[], mode: () => EditorMode) {
   return (context: CompletionContext): CompletionResult | null => {
     const word = context.matchBefore(/[A-Za-z_][A-Za-z0-9_]*/);
     if (!word || (word.from === word.to && !context.explicit)) return null;
+    const words = completionWords(mode());
     const options = [
-      ...KEYWORDS.map((label) => ({ label, type: 'keyword' })),
-      ...BUILTINS.map((label) => ({ label, type: 'function', detail: 'builtin' })),
+      ...words.keywords.map((label) => ({ label, type: 'keyword' })),
+      ...words.builtins.map((label) => ({ label, type: 'function', detail: 'builtin' })),
       ...chipNames().map((label) => ({ label, type: 'class', detail: 'chip' })),
-      { label: 'Wire', type: 'type' },
+      ...(mode() === 'phdl' ? [{ label: 'Wire', type: 'type' }] : []),
     ];
     return { from: word.from, options, validFor: /^[A-Za-z0-9_]*$/ };
   };
 }
 
-function baseExtensions(options: EditorOptions, chipNames: () => string[]): Extension[] {
+function baseExtensions(options: EditorOptions, chipNames: () => string[], mode: () => EditorMode): Extension[] {
   return [
-    hiddenLayoutLines(),
     lineNumbers(),
     highlightActiveLineGutter(),
     highlightSpecialChars(),
@@ -85,13 +86,12 @@ function baseExtensions(options: EditorOptions, chipNames: () => string[]): Exte
     indentUnit.of('    '),
     bracketMatching(),
     closeBrackets(),
-    autocompletion({ override: [completionSource(chipNames)], icons: false }),
+    autocompletion({ override: [completionSource(chipNames, mode)], icons: false }),
     rectangularSelection(),
     crosshairCursor(),
     highlightActiveLine(),
     highlightSelectionMatches(),
     lintGutter(),
-    phdlLanguage,
     syntaxHighlighting(phdlHighlightStyle),
     editorTheme,
     keymap.of([
@@ -132,8 +132,16 @@ function chipOpener(options: EditorOptions, chipNames: () => string[]): Extensio
 export function createEditor(options: EditorOptions): SourceEditor {
   let chipNames: string[] = [];
   let vimEnabled = false;
+  let mode = options.mode;
   const vimSlot = new Compartment();
-  const extensions = () => [vimSlot.of(vimEnabled ? vim() : []), baseExtensions(options, () => chipNames), listeners(options), chipOpener(options, () => chipNames)];
+  const languageSlot = new Compartment();
+  const extensions = () => [
+    vimSlot.of(vimEnabled ? vim() : []),
+    languageSlot.of(languageFor(mode)),
+    baseExtensions(options, () => chipNames, () => mode),
+    listeners(options),
+    chipOpener(options, () => chipNames),
+  ];
   const announceMode = () => (vimEnabled ? watchVimMode(view, options.onVimMode) : options.onVimMode(null));
   const view = new EditorView({
     parent: options.parent,
@@ -145,7 +153,8 @@ export function createEditor(options: EditorOptions): SourceEditor {
     setSource(text) {
       view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text }, selection: { anchor: 0 }, scrollIntoView: true });
     },
-    loadDocument(text) {
+    loadDocument(text, nextMode) {
+      mode = nextMode;
       view.setState(EditorState.create({ doc: text, extensions: extensions() }));
       announceMode();
       options.onChange(text);

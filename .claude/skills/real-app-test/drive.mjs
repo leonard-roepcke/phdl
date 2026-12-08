@@ -78,6 +78,11 @@ async function pressKey(key, modifiers) {
   await wait(600);
 }
 
+async function typeText(text) {
+  await send('Input.insertText', { text: text.replace(/\\n/g, '\n') });
+  await wait(600);
+}
+
 async function reload() {
   await send('Page.reload');
   await wait(1000);
@@ -93,6 +98,7 @@ async function click(id) {
   if (id.startsWith('ctrl+')) return pressKey(id.slice(5), 2);
   if (id.startsWith('alt+')) return pressKey(id.slice(4), 1);
   if (id === 'reload') return reload();
+  if (id.startsWith('type:')) return typeText(id.slice(5));
   const box = await evaluate(`(() => { const rect = document.querySelector(${JSON.stringify(selectorFor(id))})?.getBoundingClientRect(); return rect && [rect.x + rect.width / 2, rect.y + rect.height / 2]; })()`);
   if (!box) throw new Error(`no terminal ${id}`);
   for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
@@ -102,8 +108,10 @@ async function click(id) {
 }
 
 await send('Emulation.setDeviceMetricsOverride', { width: 1600, height: 1000, deviceScaleFactor: 1, mobile: false });
-await send('Page.addScriptToEvaluateOnNewDocument', { source: "localStorage.setItem('phdl.welcomed.v1', '1')" });
-await send('Page.navigate', { url: `${appUrl}#code=${encoded}` });
+await send('Page.enable');
+const preset = process.env.PRESET_STORAGE ? readFileSync(process.env.PRESET_STORAGE, 'utf8') : '{}';
+await send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('phdl.welcomed.v1', '1'); if (!sessionStorage.getItem('preset')) { sessionStorage.setItem('preset', '1'); for (const [key, value] of Object.entries(${preset})) localStorage.setItem(key, value); }` });
+await send('Page.navigate', { url: process.env.NO_SHARE ? appUrl : `${appUrl}#code=${encoded}` });
 async function until(expression, label) {
   for (let attempt = 0; attempt < 120; attempt++) {
     if (await evaluate(expression)) return;
@@ -112,9 +120,12 @@ async function until(expression, label) {
   throw new Error(`timed out waiting for ${label}`);
 }
 
-await until(`!!document.querySelector('.chip-select option[value=${JSON.stringify(chip)}]')`, `chip ${chip}`);
-await evaluate(`(() => { const select = document.querySelector('.chip-select'); select.value = ${JSON.stringify(chip)}; select.dispatchEvent(new Event('change')); })()`);
-await until(`document.querySelector('.chip-select')?.value === ${JSON.stringify(chip)} && document.querySelectorAll('.terminal').length > 0`, 'schematic');
+if (chip === '-') await until(`document.body.classList.contains('is-ready')`, 'app');
+else {
+  await until(`!!document.querySelector('.chip-select option[value=${JSON.stringify(chip)}]')`, `chip ${chip}`);
+  await evaluate(`(() => { const select = document.querySelector('.chip-select'); select.value = ${JSON.stringify(chip)}; select.dispatchEvent(new Event('change')); })()`);
+  await until(`document.querySelector('.chip-select')?.value === ${JSON.stringify(chip)} && document.querySelectorAll('.terminal').length > 0`, 'schematic');
+}
 await wait(800);
 console.log('start:', await terminals());
 for (const id of clicks.split(',').filter(Boolean)) {

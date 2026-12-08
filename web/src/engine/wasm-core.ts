@@ -1,6 +1,7 @@
 import type {
   CompileResult,
   EngineCore,
+  TranslateResult,
   HistoryChunk,
   SchematicView,
   SimState,
@@ -12,6 +13,8 @@ interface RawExports {
   alloc(len: number): number;
   dealloc(ptr: number, len: number): void;
   compile(ptr: number, len: number): number;
+  compile_lang(lang: number, srcPtr: number, srcLen: number, topPtr: number, topLen: number): number;
+  translate(from: number, to: number, ptr: number, len: number): number;
   set_input(ptr: number, len: number, lo: number, hi: number): number;
   set_input_bits(namePtr: number, nameLen: number, hexPtr: number, hexLen: number): number;
   cycle(count: number): number;
@@ -58,6 +61,18 @@ export class WasmCore implements EngineCore {
   compile(source: string): CompileResult {
     this.withString(source, (ptr, len) => this.raw.compile(ptr, len));
     return this.readJson<CompileResult>();
+  }
+
+  compileLang(lang: number, source: string, top: string): CompileResult {
+    this.withString(source, (srcPtr, srcLen) =>
+      this.withString(top, (topPtr, topLen) => this.raw.compile_lang(lang, srcPtr, srcLen, topPtr, topLen)),
+    );
+    return this.readJson<CompileResult>();
+  }
+
+  translate(from: number, to: number, source: string): TranslateResult {
+    this.withString(source, (ptr, len) => this.raw.translate(from, to, ptr, len));
+    return this.readJson<TranslateResult>();
   }
 
   setInput(name: string, hexValue: string, width: number): boolean {

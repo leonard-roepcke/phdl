@@ -9,6 +9,7 @@ import type {
   SignalInfo,
   SimState,
   SourceMessage,
+  TranslateResult,
   ViewEdge,
   ViewNode,
 } from './types';
@@ -119,6 +120,17 @@ export class MockEngine implements EngineCore {
       stats: { gates: 61, regs: 8, mem_bits: 0, nets: 94, depth: 11, instances: 9, cyclic_sccs: 0 },
       warnings: [],
     };
+  }
+
+  compileLang(lang: number, source: string, top: string): CompileResult {
+    if (lang !== 0) return { ok: false, errors: [{ line: 1, col: 1, msg: 'the demo engine only understands phdl' }], warnings: [] };
+    const result = this.compile(source);
+    return result.ok && top ? { ...result, top } : result;
+  }
+
+  translate(from: number, to: number, source: string): TranslateResult {
+    if (from === 0 && to === 0) return { ok: true, text: source };
+    return { ok: false, errors: [{ line: 1, col: 1, msg: 'the demo engine cannot translate between languages' }], warnings: [] };
   }
 
   setInput(name: string, hexValue: string): boolean {

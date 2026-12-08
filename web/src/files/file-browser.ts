@@ -1,7 +1,7 @@
 import { clear, el, icon } from '../util/dom';
 import { ICONS } from '../ui/icons';
 import { closeButton, createModal, type Modal } from '../ui/modal';
-import type { PhdlFile } from './store';
+import { FILE_KEYS, LANG_LABEL, type Project } from './project';
 import { relativeTime } from './transfer';
 
 export interface FileBrowserActions {
@@ -15,12 +15,13 @@ export interface FileBrowserActions {
 
 export interface FileBrowser {
   modal: Modal;
-  show(files: PhdlFile[], activeId: string | null): void;
-  refresh(files: PhdlFile[], activeId: string | null): void;
+  show(projects: Project[], activeId: string | null): void;
+  refresh(projects: Project[], activeId: string | null): void;
 }
 
-function lineCount(source: string): number {
-  return source.split('\n').length;
+function summary(project: Project): string {
+  const count = FILE_KEYS.filter((key) => project.files[key].trim() !== '').length;
+  return `${relativeTime(project.modified)} · ${LANG_LABEL[project.lang]} · ${count} ${count === 1 ? 'file' : 'files'}`;
 }
 
 function rowAction(markup: string, title: string, action: () => void, danger = false): HTMLElement {
@@ -32,9 +33,9 @@ function rowAction(markup: string, title: string, action: () => void, danger = f
 }
 
 export function createFileBrowser(actions: FileBrowserActions): FileBrowser {
-  let files: PhdlFile[] = [];
+  let projects: Project[] = [];
   let activeId: string | null = null;
-  const search = el('input', { class: 'browser-search', attrs: { placeholder: 'Search files…', spellcheck: 'false', 'aria-label': 'Search files' } });
+  const search = el('input', { class: 'browser-search', attrs: { placeholder: 'Search projects…', spellcheck: 'false', 'aria-label': 'Search projects' } });
   const list = el('div', { class: 'browser-list' });
   const count = el('span', { class: 'browser-count' });
   let modal: Modal | null = null;
@@ -43,39 +44,39 @@ export function createFileBrowser(actions: FileBrowserActions): FileBrowser {
     action(id);
   };
   const open = choose(actions.onOpen, true);
-  const row = (file: PhdlFile) => el('div', {
-    class: `browser-row${file.id === activeId ? ' is-current' : ''}`,
+  const row = (project: Project) => el('div', {
+    class: `browser-row${project.id === activeId ? ' is-current' : ''}`,
     attrs: { role: 'button', tabindex: '0' },
     on: {
-      click: () => open(file.id),
-      keydown: (event) => { if (event.key === 'Enter') open(file.id); },
+      click: () => open(project.id),
+      keydown: (event) => { if (event.key === 'Enter') open(project.id); },
     },
   }, [
-    el('span', { class: 'browser-glyph' }, [icon(ICONS.file)]),
+    el('span', { class: 'browser-glyph' }, [icon(ICONS.folder)]),
     el('div', { class: 'browser-main' }, [
-      el('div', { class: 'browser-name' }, [el('span', { text: file.name }), file.id === activeId ? el('span', { class: 'open-badge', text: 'open' }) : null]),
-      el('div', { class: 'browser-meta' }, [icon(ICONS.clock), el('span', { text: `${relativeTime(file.modified)} · ${lineCount(file.source)} lines` })]),
+      el('div', { class: 'browser-name' }, [el('span', { text: project.name }), project.id === activeId ? el('span', { class: 'open-badge', text: 'open' }) : null]),
+      el('div', { class: 'browser-meta' }, [icon(ICONS.clock), el('span', { text: summary(project) })]),
     ]),
     el('div', { class: 'browser-actions' }, [
-      rowAction(ICONS.duplicate, 'Duplicate', () => choose(actions.onDuplicate, true)(file.id)),
-      rowAction(ICONS.download, 'Download', () => actions.onDownload(file.id)),
-      rowAction(ICONS.trash, 'Delete', () => actions.onDelete(file.id), true),
+      rowAction(ICONS.duplicate, 'Duplicate', () => choose(actions.onDuplicate, true)(project.id)),
+      rowAction(ICONS.download, 'Download', () => actions.onDownload(project.id)),
+      rowAction(ICONS.trash, 'Delete', () => actions.onDelete(project.id), true),
     ]),
   ]);
   const render = () => {
     clear(list);
     const query = search.value.trim().toLowerCase();
-    const visible = files.filter((file) => file.name.toLowerCase().includes(query));
-    count.textContent = `${files.length} ${files.length === 1 ? 'file' : 'files'}`;
+    const visible = projects.filter((project) => project.name.toLowerCase().includes(query));
+    count.textContent = `${projects.length} ${projects.length === 1 ? 'project' : 'projects'}`;
     if (visible.length === 0) {
       list.append(el('div', { class: 'browser-empty' }, [
-        el('div', { class: 'empty-title', text: files.length === 0 ? 'No files yet' : 'No matching files' }),
-        el('div', { class: 'empty-detail', text: files.length === 0 ? 'Create a new file or import a .phdl from disk.' : 'Try a different search.' }),
+        el('div', { class: 'empty-title', text: projects.length === 0 ? 'No projects yet' : 'No matching projects' }),
+        el('div', { class: 'empty-detail', text: projects.length === 0 ? 'Create a new project or import .phdl, .hdl or .vhd files from disk.' : 'Try a different search.' }),
       ]));
       return;
     }
-    visible.forEach((file, i) => {
-      const item = row(file);
+    visible.forEach((project, i) => {
+      const item = row(project);
       item.style.animationDelay = `${Math.min(i, 10) * 15}ms`;
       list.append(item);
     });
@@ -87,29 +88,29 @@ export function createFileBrowser(actions: FileBrowserActions): FileBrowser {
   });
   const content = [
     el('header', { class: 'modal-head' }, [
-      el('div', { class: 'modal-title' }, [icon(ICONS.folder), el('span', { text: 'Your files' }), count]),
+      el('div', { class: 'modal-title' }, [icon(ICONS.folder), el('span', { text: 'Your projects' }), count]),
       closeButton(() => modal?.close()),
     ]),
     el('div', { class: 'browser-toolbar' }, [
       el('div', { class: 'browser-search-wrap' }, [icon(ICONS.search), search]),
       el('button', { class: 'button ghost bordered', on: { click: () => { modal?.close(); actions.onImport(); } } }, [icon(ICONS.upload), el('span', { text: 'Import' })]),
-      el('button', { class: 'button primary', on: { click: () => { modal?.close(); actions.onNew(); } } }, [icon(ICONS.filePlus), el('span', { text: 'New file' })]),
+      el('button', { class: 'button primary', on: { click: () => { modal?.close(); actions.onNew(); } } }, [icon(ICONS.filePlus), el('span', { text: 'New project' })]),
     ]),
     list,
-    el('p', { class: 'modal-foot', text: 'Files are stored in this browser. Download a file to keep a copy on disk.' }),
+    el('p', { class: 'modal-foot', text: 'Projects are stored in this browser. Download a project as .zip to keep a copy on disk.' }),
   ];
   modal = createModal('browser-card', content);
-  const refresh = (nextFiles: PhdlFile[], nextActive: string | null) => {
-    files = nextFiles;
+  const refresh = (nextProjects: Project[], nextActive: string | null) => {
+    projects = nextProjects;
     activeId = nextActive;
     render();
   };
   return {
     modal,
     refresh,
-    show(nextFiles, nextActive) {
+    show(nextProjects, nextActive) {
       search.value = '';
-      refresh(nextFiles, nextActive);
+      refresh(nextProjects, nextActive);
       modal?.open();
       requestAnimationFrame(() => search.focus());
     },

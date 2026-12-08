@@ -59,6 +59,8 @@ export interface CompileFailure {
 
 export type CompileResult = CompileSuccess | CompileFailure;
 
+export type TranslateResult = { ok: true; text: string } | CompileFailure;
+
 export interface SimState {
   cycle: number;
   oscillating: boolean;
@@ -130,6 +132,8 @@ export type RunSpeed = number | 'max';
 export interface EngineCore {
   readonly kind: EngineKind;
   compile(source: string): CompileResult;
+  compileLang(lang: number, source: string, top: string): CompileResult;
+  translate(from: number, to: number, source: string): TranslateResult;
   setInput(name: string, hexValue: string, width: number): boolean;
   cycle(count: number): boolean;
   reset(): void;
@@ -151,6 +155,8 @@ export interface TickEvent {
 export interface Engine {
   readonly kind: EngineKind;
   compile(source: string): Promise<CompileResult>;
+  compileLang(lang: number, source: string, top: string): Promise<CompileResult>;
+  translate(from: number, to: number, source: string): Promise<TranslateResult>;
   setInput(name: string, hexValue: string, width: number): Promise<void>;
   step(count: number): Promise<void>;
   reset(): Promise<void>;

@@ -1,9 +1,6 @@
-export interface ImportedFile {
-  name: string;
-  source: string;
-}
+import type { ImportedFile } from './import-groups';
 
-const ACCEPTED = /\.(phdl|txt)$/i;
+const ACCEPTED = /\.(phdl|hdl|tst|cmp|vhdl?|txt)$/i;
 const MAX_BYTES = 2_000_000;
 
 export function isImportable(file: File): boolean {
@@ -21,7 +18,7 @@ export function pickFiles(): Promise<File[]> {
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = '.phdl,.txt,text/plain';
+    input.accept = '.phdl,.hdl,.tst,.cmp,.vhd,.vhdl,.txt,text/plain';
     input.multiple = true;
     input.addEventListener('change', () => resolve([...(input.files ?? [])]));
     input.addEventListener('cancel', () => resolve([]));
@@ -30,7 +27,11 @@ export function pickFiles(): Promise<File[]> {
 }
 
 export function downloadText(name: string, text: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+  downloadBlob(name, new Blob([text], { type: 'text/plain;charset=utf-8' }));
+}
+
+export function downloadBlob(name: string, blob: Blob): void {
+  const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
   link.download = name;

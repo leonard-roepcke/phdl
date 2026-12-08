@@ -56,11 +56,7 @@ fn next_random(seed: &mut u64) -> u64 {
     *seed >> 33
 }
 
-pub fn assert_equivalent(
-    left: (phdl_engine::lang::Lang, &str),
-    right: (phdl_engine::lang::Lang, &str),
-    steps: usize,
-) {
+pub fn assert_equivalent(left: (phdl_engine::lang::Lang, &str), right: (phdl_engine::lang::Lang, &str), steps: usize) {
     let mut first = Engine::new();
     let mut second = Engine::new();
     let info = ports(&mut first, left.1, left.0);
@@ -71,7 +67,12 @@ pub fn assert_equivalent(
         .as_array()
         .unwrap()
         .iter()
-        .map(|port| (port["name"].as_str().unwrap().to_string(), port["width"].as_u64().unwrap()))
+        .map(|port| {
+            (
+                port["name"].as_str().unwrap().to_string(),
+                port["width"].as_u64().unwrap(),
+            )
+        })
         .collect();
     let outputs: Vec<String> = info["outputs"]
         .as_array()

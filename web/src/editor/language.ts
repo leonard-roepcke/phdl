@@ -19,6 +19,14 @@ const builtinCall = Tag.define();
 const wireType = Tag.define();
 const arrow = Tag.define();
 
+export const TOKEN_TABLE = {
+  chipDefinition,
+  builtinCall,
+  wireType,
+  arrow,
+  punctuation: tags.punctuation,
+};
+
 interface PhdlState {
   afterChip: boolean;
   lineIndent: number;
@@ -76,13 +84,7 @@ export const phdlParser: StreamParser<PhdlState> = {
     if (/^(else|elif)\b/.test(textAfter.trim())) return Math.max(0, base - context.unit);
     return state.opensBlock ? base + context.unit : base;
   },
-  tokenTable: {
-    chipDefinition,
-    builtinCall,
-    wireType,
-    arrow,
-    punctuation: tags.punctuation,
-  },
+  tokenTable: TOKEN_TABLE,
 };
 
 export const phdlLanguage = StreamLanguage.define(phdlParser);

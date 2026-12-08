@@ -4,13 +4,14 @@ export type TestStep =
   | { kind: 'set'; line: number; name: string; value: bigint }
   | { kind: 'step'; line: number; count: number }
   | { kind: 'reset'; line: number }
-  | { kind: 'assert'; line: number; name: string; equal: boolean; value: bigint };
+  | { kind: 'assert'; line: number; name: string; equal: boolean; value: bigint; compareLine?: number };
 
 export interface TestCase {
   chip: string;
   title: string;
   line: number;
   steps: TestStep[];
+  compareLine?: number;
 }
 
 export interface TestSuite {
@@ -18,6 +19,7 @@ export interface TestSuite {
   designLine: number;
   tests: TestCase[];
   errors: SourceMessage[];
+  compareErrors?: SourceMessage[];
 }
 
 const USE = /^use\s+"([^"]+)"$/;

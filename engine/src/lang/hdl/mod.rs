@@ -1,13 +1,14 @@
-use super::Translation;
-use super::graph::DesignGraph;
-use crate::error::{Res, Span, fail};
+mod builtins;
+mod check;
+mod emit;
+mod from_graph;
+mod lexer;
+mod lower;
+mod netlist;
+mod ops;
+mod parser;
+mod render;
+mod to_phdl;
 
-pub fn to_phdl(src: &str) -> Res<Translation> {
-    let _ = src;
-    fail(Span::new(1, 1, 2), "hdl is not supported yet")
-}
-
-pub fn from_graph(graph: &DesignGraph) -> Res<String> {
-    let _ = graph;
-    fail(Span::new(1, 1, 2), "hdl is not supported yet")
-}
+pub use from_graph::from_graph;
+pub use to_phdl::to_phdl;

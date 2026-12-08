@@ -8,6 +8,7 @@ export interface VimCommands {
   nextTab(): void;
   browse(): void;
   openChip(name: string): void;
+  language(name: string): void;
 }
 
 let commands: VimCommands | null = null;
@@ -32,6 +33,7 @@ export function defineVimCommands(next: VimCommands): void {
   defined = true;
   Vim.defineEx('write', 'w', () => commands?.save());
   Vim.defineEx('make', 'mak', () => commands?.compile());
+  Vim.defineEx('lang', 'lang', (_cm: unknown, params: { args?: string[] }) => commands?.language(params.args?.[0] ?? ''));
   action('phdlPreviousTab', ['H', '[b'], () => commands?.previousTab());
   action('phdlNextTab', ['L', ']b'], () => commands?.nextTab());
   action('phdlBrowse', ['<Space><Space>', '<Space>ff'], () => commands?.browse());

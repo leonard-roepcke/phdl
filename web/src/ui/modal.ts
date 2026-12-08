@@ -35,10 +35,11 @@ export function closeButton(action: () => void): HTMLElement {
 
 const SHORTCUTS: [string[], string][] = [
   [['Ctrl', 'Enter'], 'Compile now'],
-  [['Ctrl', 'S'], 'Save file'],
-  [['Ctrl', 'O'], 'Open a file'],
-  [['Alt', 'N'], 'New file'],
-  [['F2'], 'Rename file'],
+  [['Ctrl', 'S'], 'Save project'],
+  [['Ctrl', 'O'], 'Open a project'],
+  [['Alt', 'N'], 'New project'],
+  [['Alt', 'L'], 'Switch language (phdl, HDL, VHDL)'],
+  [['F2'], 'Rename project'],
   [['Space'], 'Step one cycle'],
   [['Shift', 'Space'], 'Step 10 cycles'],
   [['R'], 'Run / pause'],

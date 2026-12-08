@@ -11,12 +11,12 @@ import './styles/panels.css';
 import './styles/overlays.css';
 import './styles/files.css';
 import './styles/interact.css';
-import { App, sharedSource } from './app/app';
+import { App, sharedDesign } from './app/app';
 
 async function boot(): Promise<void> {
   const mount = document.getElementById('app');
   if (!mount) return;
-  const app = new App(mount, await sharedSource());
+  const app = new App(mount, await sharedDesign());
   await app.start();
   document.body.classList.add('is-ready');
 }

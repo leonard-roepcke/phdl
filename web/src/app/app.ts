@@ -19,20 +19,22 @@ import { PANE_NAMES, withPaneToggled, type PaneName, type PaneVisibility } from 
 import { addInput, addOutput, addPart, connect, disconnect, moveConnection, type ConnectTarget, type EditResult } from '../visual/edit';
 import { remove, type RemoveTarget } from '../visual/remove';
 import type { PaletteItem } from '../visual/palette';
-import { FileController } from '../files/controller';
+import { ProjectController, type SharedDesign } from '../files/controller';
 import type { Opened } from '../files/session';
-import { shareUrl, sourceFromHash } from './share';
+import { LANG_CODE, fileName, keysOf, tabKey, tabsOf, withGenerated, type EditorTab, type FileKey, type Lang } from '../files/project';
+import type { Translated, Translators } from '../files/language-switch';
+import type { EditorMode } from '../editor/languages';
+import { shareUrl, sharedFromHash } from './share';
 import { bindShortcuts } from './shortcuts';
 import { bindPaneNavigation } from './panes';
 import { defineVimCommands } from '../editor/vim';
-import { parseTests, type TestSuite } from '../testing/parse';
-import { isTestFile, testNameOf } from '../files/pairs';
+import type { TestSuite } from '../testing/parse';
 import { createEditorTabs, type EditorTabs } from '../ui/editor-tabs';
 import { runSuite, type SuiteResult } from '../testing/runner';
 import { testTemplate } from '../testing/template';
-import { defaultChip, definesChip, withoutTopDirective, withTopDirective } from './chip-locator';
-import { readLayout, withoutLayout, writeLayout } from '../schematic/saved-layout';
-import type { Offset } from '../schematic/arrange';
+import { parseSuite, translateTests } from '../testing/translate';
+import { portTable } from '../testing/ports';
+import { defaultChip, definesChip } from './chip-locator';
 
 const COMPILE_DELAY_MS = 380;
 const WASM_URL = new URL('phdl_engine.wasm', document.baseURI).href;
@@ -40,6 +42,8 @@ const WASM_URL = new URL('phdl_engine.wasm', document.baseURI).href;
 function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? '' : 's'}`;
 }
+
+const MODE_OF: Record<FileKey, EditorMode> = { phdl: 'phdl', phdlTest: 'phdl', hdl: 'hdl', tst: 'tst', cmp: 'cmp', vhdl: 'vhdl', vhdlTest: 'vhdl', layout: 'phdl' };
 
 export class App {
   private engine: Engine | null = null;
@@ -58,7 +62,7 @@ export class App {
   private compileTimer: ReturnType<typeof setTimeout> | null = null;
   private compileSeq = 0;
   private oscillating = false;
-  private readonly files: FileController;
+  private readonly files: ProjectController;
   private readonly chipChoice = new Map<string, string>();
   private readonly tabs: EditorTabs;
   private vimEnabled = loadVim();
@@ -70,8 +74,13 @@ export class App {
   private readonly menu: AppMenu;
   private compiledSource = '';
 
-  constructor(mount: HTMLElement, sharedSource: string | null) {
-    this.files = new FileController({ load: (opened) => this.loadDocument(opened), currentSource: () => this.editor.getSource(), testTemplate: (name) => testTemplate(name, this.design) }, DEFAULT_EXAMPLE.source);
+  constructor(mount: HTMLElement, shared: SharedDesign | null) {
+    this.files = new ProjectController({
+      load: (opened) => this.loadDocument(opened),
+      translators: () => this.translators(),
+      testTemplate: (lang, name) => testTemplate(lang, name, this.design),
+      changed: () => this.syncTabNames(),
+    }, DEFAULT_EXAMPLE.source);
     this.menu = createAppMenu(menuSections({
       togglePane: (pane) => this.togglePane(pane),
       toggleLargeTerminals: () => this.setLargeTerminals(!this.largeTerminals),
@@ -89,7 +98,7 @@ export class App {
       onReset: () => void this.reset(),
       onSpeed: (speed) => this.setSpeed(speed),
     });
-    this.tabs = createEditorTabs({ onSelect: (tab) => this.files.switchTab(tab), onRun: () => void this.compileNow() });
+    this.tabs = createEditorTabs({ onSelect: (tab) => this.files.switchTab(tab), onRun: () => void this.compileNow(), onLang: (lang) => void this.files.switchLanguage(lang) });
     this.statusbar = createStatusbar();
     this.schematic = new SchematicPanel({
       onNavigate: (path) => this.onSchematicNavigate(path),
@@ -99,8 +108,8 @@ export class App {
       onVisualConnect: (from, target, chip) => this.onVisualConnect(from, target, chip),
       onVisualDelete: (target, chip) => this.onVisualDelete(target, chip),
       onVisualMove: (from, to, chip) => this.onVisualMove(from, to, chip),
-      savedLayout: (chip) => (this.files.tab === 'design' ? readLayout(this.editor.getSource(), chip) : null),
-      onArrange: (chip, positions) => this.saveLayout(chip, positions),
+      savedLayout: (chip) => this.files.layoutOf(chip),
+      onArrange: (chip, positions) => this.files.saveLayout(chip, positions),
     });
     this.docs = new DocsDrawer({
       onTry: (code) => this.trySnippet(code),
@@ -118,10 +127,11 @@ export class App {
       onHidePane: (pane) => this.togglePane(pane),
     });
     mount.append(this.shell.root, this.docs.root, this.help.root, this.welcome.root, this.files.browser.modal.root);
-    const opened = this.files.openInitial(sharedSource);
+    const opened = this.files.openInitial(shared);
     this.editor = createEditor({
       parent: this.shell.editorHost,
-      initial: opened.source,
+      initial: opened.text,
+      mode: MODE_OF[opened.key],
       onChange: (source) => this.onSourceChange(source),
       onCompile: () => void this.compileNow(),
       onCursor: (line, col) => this.statusbar.setCursor(line, col),
@@ -131,10 +141,11 @@ export class App {
     defineVimCommands({
       save: () => this.files.save(),
       compile: () => void this.compileNow(),
-      previousTab: () => this.files.switchTab('design'),
-      nextTab: () => this.files.switchTab('test'),
+      previousTab: () => this.cycleTab(-1),
+      nextTab: () => this.cycleTab(1),
       browse: () => this.files.browse(),
       openChip: (name) => this.design?.chips.some((chip) => chip.name === name) && this.openChip(name),
+      language: (name) => this.languageCommand(name),
     });
     this.setVim(this.vimEnabled);
     this.setVisual(this.visualEnabled);
@@ -180,8 +191,9 @@ export class App {
       vim: () => this.vimEnabled,
       save: () => this.files.save(),
       open: () => this.files.browse(),
-      newFile: () => void this.files.newFile(),
+      newFile: () => void this.files.newProject(),
       rename: () => this.files.menu.startRename(),
+      cycleLanguage: () => this.files.cycleLanguage(),
       togglePane: (pane: PaneName) => this.togglePane(pane),
     };
   }
@@ -217,17 +229,35 @@ export class App {
     this.schematic.navigate(parts.slice(0, -1).join('/'));
   }
 
-  private saveLayout(chip: string, positions: Map<string, Offset> | null): void {
-    if (this.files.tab !== 'design') return;
-    const source = this.editor.getSource();
-    if (!positions && !readLayout(source, chip)) return;
-    const next = writeLayout(source, chip, positions);
-    if (next !== source) this.editor.replaceSource(next, false);
+  private cycleTab(direction: number): void {
+    const tabs = tabsOf(this.files.lang);
+    const index = tabs.indexOf(this.files.tab);
+    this.files.switchTab(tabs[(index + direction + tabs.length) % tabs.length]);
+  }
+
+  private languageCommand(name: string): void {
+    const lang = (['phdl', 'hdl', 'vhdl'] as Lang[]).find((candidate) => candidate === name.toLowerCase().replace(/^vhd$/, 'vhdl'));
+    if (lang) void this.files.switchLanguage(lang);
+    else this.files.cycleLanguage();
+  }
+
+  private translators(): Translators {
+    return {
+      design: (from, to, text) => this.translateDesign(from, to, text),
+      tests: (from, to, files) => translateTests(from, to, files, portTable(this.design)),
+    };
+  }
+
+  private async translateDesign(from: Lang, to: Lang, text: string): Promise<Translated> {
+    if (!this.engine) return { ok: false, error: { line: 1, col: 1, msg: 'the engine is still loading' } };
+    const result = await this.engine.translate(LANG_CODE[from], LANG_CODE[to], text);
+    if (!result.ok) return { ok: false, error: result.errors[0] ?? { line: 1, col: 1, msg: 'translation failed' } };
+    return { ok: true, texts: { [keysOf('design', to)[0]]: result.text } };
   }
 
   private onSourceChange(source: string): void {
     this.files.edited(source);
-    if (withoutLayout(source) === withoutLayout(this.compiledSource)) return;
+    if (source === this.compiledSource) return;
     this.topbar.setStatus('busy', 'Editing…');
     if (this.compileTimer !== null) clearTimeout(this.compileTimer);
     this.compileTimer = setTimeout(() => void this.compileNow(), COMPILE_DELAY_MS);
@@ -238,7 +268,7 @@ export class App {
     this.compileTimer = null;
     if (!this.engine) return;
     const seq = ++this.compileSeq;
-    if (isTestFile(this.files.name)) {
+    if (this.files.tab !== 'design') {
       await this.runTests(this.engine, seq);
       return;
     }
@@ -255,30 +285,42 @@ export class App {
 
   private async runTests(engine: Engine, seq: number): Promise<void> {
     if (this.running) this.toggleRun();
-    const suite = parseTests(this.editor.getSource());
-    const designName = suite.design ?? this.files.designName;
-    const designSource = this.files.sourceOf(designName);
-    if (designSource === null) suite.errors.push({ line: suite.designLine, col: 1, msg: `no file named '${designName}' in your files` });
-    if (suite.errors.length > 0 || designSource === null) {
+    this.compiledSource = this.editor.getSource();
+    const lang = this.files.lang;
+    const suite = parseSuite(lang, this.files.project.files);
+    const designSource = suite.design ? this.files.designOf(suite.design) : this.files.project.files[keysOf('design', lang)[0]];
+    if (designSource === null) suite.errors.push({ line: suite.designLine, col: 1, msg: `no project named '${suite.design}' in your projects` });
+    if (suite.errors.length > 0 || (suite.compareErrors ?? []).length > 0 || designSource === null) {
       this.showTestProblems(suite);
       return;
     }
     this.topbar.setStatus('busy', 'Running tests…');
-    const outcome = await runSuite(engine, designSource, suite);
+    await engine.setGateDelay(false);
+    const outcome = await runSuite(engine, { lang: LANG_CODE[suite.design ? 'phdl' : lang], source: designSource }, suite);
+    await engine.setGateDelay(this.gateDelay);
     if (seq !== this.compileSeq) return;
     this.showTestResults(outcome);
   }
 
   private showTestProblems(suite: TestSuite): void {
-    this.editor.showMessages(suite.errors, []);
+    const compare = suite.compareErrors ?? [];
+    const total = suite.errors.length + compare.length;
+    this.editor.showMessages(this.files.tab === 'compare' ? compare : suite.errors, []);
     this.tabs.setBadge('test', '!', 'error');
-    this.statusbar.setProblems(suite.errors.length, 0);
-    this.topbar.setStatus('error', plural(suite.errors.length, 'error'));
+    this.statusbar.setProblems(total, 0);
+    this.topbar.setStatus('error', plural(total, 'error'));
+    const other = this.files.tab === 'compare' ? suite.errors[0] : compare[0];
+    if (other) toast(`Problem in ${fileName(this.files.project.name, this.files.tab === 'compare' ? 'tst' : 'cmp')}`, 'warning', `Line ${other.line}: ${other.msg}`);
   }
 
   private showTestResults(outcome: SuiteResult): void {
-    const failures = outcome.results.flatMap((result) => (result.failure ? [result.failure] : []));
-    const passes = outcome.results.filter((result) => !result.failure).map((result) => ({ line: result.test.line, col: 1, msg: `✓ ${result.test.title} passed` }));
+    const onCompare = this.files.tab === 'compare';
+    const failures = outcome.results.flatMap((result) => {
+      if (!result.failure) return [];
+      const line = result.step?.kind === 'assert' ? result.step.compareLine : result.test.compareLine;
+      return [onCompare ? { ...result.failure, line: line ?? 1 } : result.failure];
+    });
+    const passes = outcome.results.filter((result) => !result.failure).map((result) => ({ line: (onCompare ? result.test.compareLine : result.test.line) ?? 1, col: 1, msg: `✓ ${result.test.title} passed` }));
     const total = outcome.results.length;
     this.editor.showMessages(failures, [], passes);
     this.statusbar.setProblems(failures.length, 0);
@@ -301,16 +343,15 @@ export class App {
     this.engine?.watch('');
   }
 
-  private async compileSource(engine: Engine): Promise<CompileResult> {
+  private compileSource(engine: Engine): Promise<CompileResult> {
     const source = this.editor.getSource();
-    const chip = this.selectedChip(source);
-    if (!chip) return engine.compile(source);
-    return withoutTopDirective(await engine.compile(withTopDirective(source, chip)));
+    const lang = this.files.lang;
+    return engine.compileLang(LANG_CODE[lang], source, this.selectedChip(source, lang) ?? '');
   }
 
-  private selectedChip(source: string): string | null {
-    const chosen = this.chipChoice.get(this.files.designName);
-    return chosen && definesChip(source, chosen) ? chosen : defaultChip(source);
+  private selectedChip(source: string, lang: Lang): string | null {
+    const chosen = this.chipChoice.get(this.files.project.id);
+    return chosen && definesChip(source, chosen, lang) ? chosen : defaultChip(source, lang);
   }
 
   private async ensureValidPath(): Promise<void> {
@@ -434,7 +475,8 @@ export class App {
   }
 
   private loadDocument(opened: Opened): void {
-    this.editor.loadDocument(opened.source);
+    this.compiledSource = '';
+    this.editor.loadDocument(opened.text, MODE_OF[opened.key]);
     this.syncTabs();
     this.schematic.navigate('');
     void this.compileNow();
@@ -455,9 +497,9 @@ export class App {
   }
 
   private openChip(name: string): void {
-    this.chipChoice.set(this.files.designName, name);
+    this.chipChoice.set(this.files.project.id, name);
     this.schematic.navigate('');
-    if (this.files.tab === 'test') this.files.switchTab('design');
+    if (this.files.tab !== 'design') this.files.switchTab('design');
     else void this.compileNow();
   }
 
@@ -510,12 +552,30 @@ export class App {
 
   private applyVisualEdit(chip: string, change: (source: string) => EditResult): void {
     if (this.files.tab !== 'design' || !this.design?.chips.some((candidate) => candidate.name === chip)) return;
+    if (this.files.lang !== 'phdl') {
+      void this.applyTranslatedEdit(this.files.lang, change);
+      return;
+    }
     const result = change(this.editor.getSource());
     if (!result.ok) {
       toast('Can\'t change that visually', 'warning', result.error);
       return;
     }
     this.editor.replaceSource(result.source);
+    void this.compileNow();
+  }
+
+  private async applyTranslatedEdit(lang: Lang, change: (source: string) => EditResult): Promise<void> {
+    const text = this.editor.getSource();
+    const phdl = await this.translateDesign(lang, 'phdl', text);
+    if (!phdl.ok) return void toast('Can\'t change that visually', 'warning', `Translating to phdl failed: line ${phdl.error.line}: ${phdl.error.msg}`);
+    const edited = change(phdl.texts.phdl ?? '');
+    if (!edited.ok) return void toast('Can\'t change that visually', 'warning', edited.error);
+    const back = await this.translateDesign('phdl', lang, edited.source);
+    if (!back.ok) return void toast('Can\'t change that visually', 'warning', `Translating back failed: line ${back.error.line}: ${back.error.msg}`);
+    if (this.editor.getSource() !== text) return;
+    this.editor.replaceSource(back.texts[keysOf('design', lang)[0]] ?? text);
+    this.files.replaceProject(withGenerated(this.files.project, 'design', 'phdl', { phdl: edited.source }));
     void this.compileNow();
   }
 
@@ -526,15 +586,24 @@ export class App {
     this.menu.setChecked('vim', enabled);
   }
 
+  private syncTabNames(): void {
+    const lang = this.files.lang;
+    const name = (tab: EditorTab) => fileName(this.files.project.name, tabKey(lang, tab));
+    this.tabs.setNames({ design: name('design'), test: name('test'), compare: name('compare') });
+  }
+
   private syncTabs(): void {
-    this.tabs.setNames(this.files.designName, testNameOf(this.files.designName));
+    this.syncTabNames();
+    this.tabs.setTabs(tabsOf(this.files.lang));
+    this.tabs.setLang(this.files.lang);
     this.tabs.setActive(this.files.tab);
     this.syncVisual();
-    this.tabs.setBadge(this.files.tab === 'test' ? 'design' : 'test', '', 'idle');
+    this.tabs.setBadge(this.files.tab === 'design' ? 'test' : 'design', '', 'idle');
   }
 
   private async share(): Promise<void> {
-    const url = await shareUrl(this.editor.getSource());
+    const lang = this.files.lang;
+    const url = await shareUrl(this.files.project.files[keysOf('design', lang)[0]], lang);
     try {
       await navigator.clipboard.writeText(url);
       toast('Share link copied', 'success', `${formatCount(url.length)} characters · opens as a new file for whoever follows it`);
@@ -562,6 +631,7 @@ export class App {
   }
 }
 
-export function sharedSource(): Promise<string | null> {
-  return sourceFromHash(window.location.hash);
+export function sharedDesign(): Promise<SharedDesign | null> {
+  return sharedFromHash(window.location.hash);
 }
+

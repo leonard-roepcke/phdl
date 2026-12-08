@@ -8,6 +8,7 @@ use crate::elab::{Elaborated, elaborate};
 use crate::error::Diag;
 use crate::hex::{bits_from_hex, bits_from_u64, hex_from_bits};
 use crate::history::History;
+use crate::lang::{Lang, Translation, remap, to_phdl, translate};
 use crate::parser::parse;
 use crate::sim::Sim;
 use crate::view::ViewContext;
@@ -178,6 +179,45 @@ impl Session {
     }
 }
 
+fn shifted_map(map: Option<&Translation>, lines: usize) -> Translation {
+    let original: Vec<u32> = match map {
+        Some(map) => map.lines.clone(),
+        None => (1..=lines.max(1) as u32).collect(),
+    };
+    let mut shifted = vec![original.first().copied().unwrap_or(1)];
+    shifted.extend(original);
+    let text = if map.is_some() { "mapped" } else { "" };
+    Translation {
+        text: text.to_string(),
+        lines: shifted,
+    }
+}
+
+fn remap_opt(diag: Diag, map: Option<&Translation>) -> Diag {
+    let Some(map) = map else { return diag };
+    if map.text.is_empty() {
+        let mut moved = diag;
+        moved.span.line = map.source_line(moved.span.line);
+        return moved;
+    }
+    remap(diag, map)
+}
+
+fn remap_chip_lines(chips: &mut [Json], map: &Translation) {
+    for chip in chips {
+        if let Some(line) = chip["line"].as_u64() {
+            chip["line"] = json!(map.source_line(line as u32));
+        }
+    }
+}
+
+pub fn translate_json(src: &str, from: Lang, to: Lang) -> (bool, String) {
+    match translate(src, from, to) {
+        Ok(text) => (true, json!({"ok": true, "text": text}).to_string()),
+        Err(diag) => (false, failure_json(&[diag])),
+    }
+}
+
 pub fn compile_design(src: &str) -> Result<(Elaborated, Vec<Json>), Diag> {
     let program = parse(src)?;
     let top = find_top(src, &program)?;
@@ -191,15 +231,39 @@ impl Engine {
     }
 
     pub fn compile(&mut self, src: &str) -> (bool, String) {
+        self.compile_mapped(src, None)
+    }
+
+    pub fn compile_lang(&mut self, lang: Lang, src: &str, top: Option<&str>) -> (bool, String) {
+        let translation = match to_phdl(lang, src) {
+            Ok(translation) => translation,
+            Err(diag) => return (false, failure_json(&[diag])),
+        };
+        let mapped = (lang != Lang::Phdl).then_some(&translation);
+        match top.filter(|name| !name.is_empty()) {
+            Some(name) => {
+                let shifted = shifted_map(mapped, translation.lines.len());
+                let text = format!("# top: {name}\n{}", translation.text);
+                self.compile_mapped(&text, Some(&shifted))
+            }
+            None => self.compile_mapped(&translation.text, mapped),
+        }
+    }
+
+    fn compile_mapped(&mut self, src: &str, map: Option<&Translation>) -> (bool, String) {
         match compile_design(src) {
-            Ok((elaborated, chips)) => {
+            Ok((elaborated, mut chips)) => {
                 let mut session = Session::new(elaborated.design);
                 session.sim.set_gate_delay(self.gate_delay);
-                let text = session.compile_json(chips, &elaborated.warnings);
+                let warnings: Vec<Diag> = elaborated.warnings.into_iter().map(|diag| remap_opt(diag, map)).collect();
+                if let Some(map) = map {
+                    remap_chip_lines(&mut chips, map);
+                }
+                let text = session.compile_json(chips, &warnings);
                 self.session = Some(session);
                 (true, text)
             }
-            Err(diag) => (false, failure_json(&[diag])),
+            Err(diag) => (false, failure_json(&[remap_opt(diag, map)])),
         }
     }
 

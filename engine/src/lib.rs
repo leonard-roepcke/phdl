@@ -7,6 +7,7 @@ pub mod engine;
 pub mod error;
 pub mod hex;
 pub mod history;
+pub mod lang;
 pub mod lexer;
 pub mod metastable;
 pub mod parser;

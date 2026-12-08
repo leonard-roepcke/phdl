@@ -163,6 +163,9 @@ impl<'p> Elaborator<'p> {
     }
 
     fn name_node(&mut self, frame: &Frame, name: &str, nets: &[u32]) {
+        self.design.instances[frame.instance]
+            .locals
+            .push(NamedNets::new(name, nets.to_vec()));
         let items = &mut self.design.instances[frame.instance].items;
         if let Some(GraphItem::Op(node)) = items.last_mut()
             && node.name.is_none()

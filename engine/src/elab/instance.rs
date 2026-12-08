@@ -187,9 +187,11 @@ impl<'p> Elaborator<'p> {
             path: path.clone(),
             label,
             chip: chip.name.clone(),
+            params: params.clone(),
             inputs: Vec::new(),
             outputs: Vec::new(),
             items: Vec::new(),
+            locals: Vec::new(),
         };
         self.design.instances.push(record);
         let mut frame = Frame::new(path, instance);

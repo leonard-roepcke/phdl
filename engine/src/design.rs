@@ -116,9 +116,11 @@ pub struct Instance {
     pub path: String,
     pub label: String,
     pub chip: String,
+    pub params: Vec<(String, i128)>,
     pub inputs: Vec<NamedNets>,
     pub outputs: Vec<NamedNets>,
     pub items: Vec<GraphItem>,
+    pub locals: Vec<NamedNets>,
 }
 
 #[derive(Clone, Debug, Default)]

@@ -1,5 +1,5 @@
 import { svg } from '../util/dom';
-import type { Layout, PlacedNode, PlacedPort, PlacedWire } from './layout';
+import { TERMINAL_HEIGHT, type Layout, type PlacedNode, type PlacedPort, type PlacedWire } from './layout';
 
 const GATE_SYMBOL: Record<string, string> = {
   and: '&', nand: '&', or: '≥1', nor: '≥1', xor: '=1', xnor: '=1', not: '1', buf: '1',
@@ -125,24 +125,27 @@ function blockNode(node: PlacedNode): SVGElement[] {
 
 export function renderTerminal(node: PlacedNode): TerminalElements {
   const isInput = node.role === 'input';
+  const scale = node.height / TERMINAL_HEIGHT;
   const group = svg('g', { class: `node terminal terminal-${node.role}`, 'data-id': node.id });
-  const shape = svg('path', { class: 'terminal-frame', d: terminalShape(node, isInput) });
-  const nameX = isInput ? node.left + 12 : node.left + 20;
-  const name = textNode(node.title, { class: 'terminal-name', x: nameX, y: node.top + node.height / 2 + 4 });
+  const shape = svg('path', { class: 'terminal-frame', d: terminalShape(node, isInput, scale) });
+  const nameX = isInput ? node.left + 12 * scale : node.left + 20 * scale;
+  const baseline = node.top + node.height / 2 + 4 * scale;
+  const name = textNode(node.title, { class: 'terminal-name', x: nameX, y: baseline, style: `font-size: ${11.5 * scale}px` });
   const valueText = textNode('', {
     class: 'terminal-value',
-    x: isInput ? node.left + node.width - 16 : node.left + node.width - 10,
-    y: node.top + node.height / 2 + 4,
+    x: isInput ? node.left + node.width - 16 * scale : node.left + node.width - 10 * scale,
+    y: baseline,
     'text-anchor': 'end',
+    style: `font-size: ${11 * scale}px`,
   });
   group.append(shape, name, valueText, ...portsOf(node, 'none'));
   return { group, valueText };
 }
 
-function terminalShape(node: PlacedNode, isInput: boolean): string {
+function terminalShape(node: PlacedNode, isInput: boolean, scale: number): string {
   const { left, top, width, height } = node;
-  const tip = 10;
-  const radius = 7;
+  const tip = 10 * scale;
+  const radius = 7 * scale;
   if (isInput) {
     return `M${left + radius},${top} H${left + width - tip} L${left + width},${top + height / 2} L${left + width - tip},${top + height} H${left + radius} a${radius},${radius} 0 0 1 -${radius},-${radius} V${top + radius} a${radius},${radius} 0 0 1 ${radius},-${radius} Z`;
   }

@@ -42,6 +42,8 @@ export const ICONS = {
   clock: stroke('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>', 12),
   gateDelay: stroke('<path d="M3 12h3l2-5 3 10 2-5h2"/><path d="M17 9l3 3-3 3"/>', 14),
   file: stroke('<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/>', 14),
+  menu: stroke('<path d="M4 7h16M4 12h16M4 17h16"/>'),
+  collapse: stroke('<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9 12h6"/>', 14),
 } as const;
 
 export const LOGO_MARK = `<svg width="22" height="22" viewBox="0 0 32 32" fill="none">

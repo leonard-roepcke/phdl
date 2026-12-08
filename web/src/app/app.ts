@@ -12,7 +12,10 @@ import { toast } from '../ui/toast';
 import { DEFAULT_SPEED_INDEX, SPEED_STEPS, formatCount, formatHz, speedLabel } from '../ui/speed';
 import { createShell, type Shell } from './shell';
 import { DEFAULT_EXAMPLE, EXAMPLES, type Example } from './examples';
-import { hasSeenWelcome, loadGateDelay, loadVim, loadVisual, markWelcomeSeen, saveGateDelay, saveVim, saveVisual } from './storage';
+import { hasSeenWelcome, loadGateDelay, loadLargeTerminals, loadPanes, loadVim, loadVisual, markWelcomeSeen, saveGateDelay, saveLargeTerminals, savePanes, saveVim, saveVisual } from './storage';
+import { createAppMenu, type AppMenu } from '../ui/app-menu';
+import { menuSections, paneEntryId } from './menu-sections';
+import { PANE_NAMES, withPaneToggled, type PaneName, type PaneVisibility } from './pane-visibility';
 import { addInput, addOutput, addPart, connect, disconnect, moveConnection, type ConnectTarget, type EditResult } from '../visual/edit';
 import { remove, type RemoveTarget } from '../visual/remove';
 import type { PaletteItem } from '../visual/palette';
@@ -61,26 +64,33 @@ export class App {
   private vimEnabled = loadVim();
   private visualEnabled = loadVisual();
   private gateDelay = loadGateDelay();
+  private largeTerminals = loadLargeTerminals();
+  private panes: PaneVisibility = loadPanes();
+  private benchBusy = false;
+  private readonly menu: AppMenu;
   private compiledSource = '';
 
   constructor(mount: HTMLElement, sharedSource: string | null) {
     this.files = new FileController({ load: (opened) => this.loadDocument(opened), currentSource: () => this.editor.getSource(), testTemplate: (name) => testTemplate(name, this.design) }, DEFAULT_EXAMPLE.source);
-    this.topbar = createTopbar(this.files.menu.root, {
+    this.menu = createAppMenu(menuSections({
+      togglePane: (pane) => this.togglePane(pane),
+      toggleLargeTerminals: () => this.setLargeTerminals(!this.largeTerminals),
+      toggleGateDelay: () => this.setGateDelay(!this.gateDelay),
+      benchmark: () => void this.benchmark(),
+      toggleVim: () => this.setVim(!this.vimEnabled),
+      toggleVisual: () => this.setVisual(!this.visualEnabled),
+      share: () => void this.share(),
+      learn: () => this.docs.toggle(),
+      help: () => this.help.open(),
+    }));
+    this.topbar = createTopbar(this.files.menu.root, this.menu.root, {
       onStep: () => this.step(1),
       onToggleRun: () => this.toggleRun(),
       onReset: () => void this.reset(),
       onSpeed: (speed) => this.setSpeed(speed),
-      onToggleGateDelay: () => this.setGateDelay(!this.gateDelay),
-      onShare: () => void this.share(),
-      onLearn: () => this.docs.toggle(),
-      onHelp: () => this.help.open(),
     });
     this.tabs = createEditorTabs({ onSelect: (tab) => this.files.switchTab(tab), onRun: () => void this.compileNow() });
-    this.statusbar = createStatusbar({
-      onBench: () => void this.benchmark(),
-      onToggleVim: () => this.setVim(!this.vimEnabled),
-      onToggleVisual: () => this.setVisual(!this.visualEnabled),
-    });
+    this.statusbar = createStatusbar();
     this.schematic = new SchematicPanel({
       onNavigate: (path) => this.onSchematicNavigate(path),
       onInput: (name, hex, width) => void this.engine?.setInput(name, hex, width),
@@ -105,6 +115,7 @@ export class App {
       schematic: this.schematic.root,
       waveform: this.waveform.root,
       statusbar: this.statusbar.root,
+      onHidePane: (pane) => this.togglePane(pane),
     });
     mount.append(this.shell.root, this.docs.root, this.help.root, this.welcome.root, this.files.browser.modal.root);
     const opened = this.files.openInitial(sharedSource);
@@ -127,9 +138,11 @@ export class App {
     });
     this.setVim(this.vimEnabled);
     this.setVisual(this.visualEnabled);
-    this.topbar.setGateDelay(this.gateDelay);
+    this.menu.setChecked('gate-delay', this.gateDelay);
+    this.setLargeTerminals(this.largeTerminals);
+    this.setPanes(this.panes);
     bindPaneNavigation([
-      { root: this.shell.editorHost.parentElement ?? this.shell.editorHost, focus: () => this.editor.focus() },
+      { root: this.shell.editorPane, focus: () => this.editor.focus() },
       { root: this.schematic.root, focus: () => this.schematic.focus() },
       { root: this.waveform.root, focus: () => this.waveform.root.focus() },
     ], () => this.vimEnabled);
@@ -169,10 +182,15 @@ export class App {
       open: () => this.files.browse(),
       newFile: () => void this.files.newFile(),
       rename: () => this.files.menu.startRename(),
+      togglePane: (pane: PaneName) => this.togglePane(pane),
     };
   }
 
   private closeOverlays(): boolean {
+    if (this.menu.isOpen) {
+      this.menu.close();
+      return true;
+    }
     if (this.schematic.closePopover()) return true;
     if (this.files.browser.modal.isOpen) {
       this.files.browser.modal.close();
@@ -382,8 +400,28 @@ export class App {
   private setGateDelay(enabled: boolean): void {
     this.gateDelay = enabled;
     saveGateDelay(enabled);
-    this.topbar.setGateDelay(enabled);
+    this.menu.setChecked('gate-delay', enabled);
     void this.engine?.setGateDelay(enabled);
+  }
+
+  private togglePane(pane: PaneName): void {
+    const next = withPaneToggled(this.panes, pane);
+    if (next === this.panes) toast('One pane stays visible', 'info', 'Show another pane before hiding this one.');
+    this.setPanes(next);
+  }
+
+  private setPanes(visibility: PaneVisibility): void {
+    this.panes = visibility;
+    savePanes(visibility);
+    this.shell.setPanes(visibility);
+    for (const pane of PANE_NAMES) this.menu.setChecked(paneEntryId(pane), visibility[pane]);
+  }
+
+  private setLargeTerminals(enabled: boolean): void {
+    this.largeTerminals = enabled;
+    saveLargeTerminals(enabled);
+    this.schematic.setLargeTerminals(enabled);
+    this.menu.setChecked('large-terminals', enabled);
   }
 
   private async reset(): Promise<void> {
@@ -426,7 +464,7 @@ export class App {
   private setVisual(enabled: boolean): void {
     this.visualEnabled = enabled;
     saveVisual(enabled);
-    this.statusbar.setVisual(enabled);
+    this.menu.setChecked('visual', enabled);
     this.syncVisual();
   }
 
@@ -485,7 +523,7 @@ export class App {
     this.vimEnabled = enabled;
     saveVim(enabled);
     this.editor.setVim(enabled);
-    this.statusbar.setVim(enabled);
+    this.menu.setChecked('vim', enabled);
   }
 
   private syncTabs(): void {
@@ -506,13 +544,19 @@ export class App {
     }
   }
 
+  private setBenchBusy(busy: boolean): void {
+    this.benchBusy = busy;
+    this.menu.setDisabled('benchmark', busy);
+    if (busy) toast('Running benchmark…', 'info');
+  }
+
   private async benchmark(): Promise<void> {
-    if (!this.engine || !this.design) return;
+    if (!this.engine || !this.design || this.benchBusy) return;
     if (this.running) this.toggleRun();
-    this.statusbar.setBenchBusy(true);
+    this.setBenchBusy(true);
     const cycles = Math.max(1000, Math.round(2_000_000 / Math.max(1, this.design.stats.gates)) * 50);
     const result = await this.engine.bench(cycles);
-    this.statusbar.setBenchBusy(false);
+    this.setBenchBusy(false);
     const seconds = Math.max(result.ms, 0.01) / 1000;
     toast(`${formatHz(result.cycles / seconds)} · ${formatCount(Math.round(result.gate_evals / seconds))} gate evals/s`, 'success', `${formatCount(result.cycles)} cycles in ${result.ms.toFixed(1)} ms`);
   }

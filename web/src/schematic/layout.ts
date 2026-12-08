@@ -75,6 +75,7 @@ const PORT_PITCH = 22;
 const PORT_LABEL_INSET = 12;
 const PORT_CHAR_WIDTH = 6.4;
 const PORT_LABEL_GAP = 28;
+export const TERMINAL_HEIGHT = 28;
 
 const BLOCK_SYMBOL: Record<string, string> = {
   add: '+', sub: '−', mux: 'MUX', ram: 'RAM', rom: 'ROM', slice: '[ : ]', cat: '{ , }',
@@ -114,7 +115,7 @@ function nodeSubtitle(node: ViewNode, role: NodeRole, kind: string): string {
 
 function nodeSize(role: NodeRole, ports: number, title: string, subtitle = ''): { width: number; height: number } {
   const rows = Math.max(1, ports);
-  if (role === 'input' || role === 'output') return { width: Math.max(74, 50 + title.length * 7.2), height: 28 };
+  if (role === 'input' || role === 'output') return { width: Math.max(74, 50 + title.length * 7.2), height: TERMINAL_HEIGHT };
   if (role === 'const') return { width: Math.max(44, 22 + title.length * 8), height: 28 };
   if (role === 'gate') return { width: Math.max(62, 18 + subtitle.length * 6), height: Math.max(44, rows * 16 + 14) };
   if (role === 'chip') return { width: Math.max(140, 40 + title.length * 7.2 + subtitle.length * 7), height: HEADER + rows * PORT_PITCH + 10 };
@@ -140,7 +141,11 @@ function toGraphNode(node: ViewNode): GraphNode {
   return { id: node.id, role, kind, title, subtitle, path: node.path, inputs: node.inputs, outputs: node.outputs, ...size };
 }
 
-function terminalNodes(view: SchematicView): GraphNode[] {
+function scaled(size: { width: number; height: number }, scale: number): { width: number; height: number } {
+  return { width: size.width * scale, height: size.height * scale };
+}
+
+function terminalNodes(view: SchematicView, scale: number): GraphNode[] {
   return view.ports.map((port) => {
     const role: NodeRole = port.dir === 'in' ? 'input' : 'output';
     const portList = [{ name: port.name, width: port.width }];
@@ -152,7 +157,7 @@ function terminalNodes(view: SchematicView): GraphNode[] {
       subtitle: port.width > 1 ? `[${port.width}]` : '',
       inputs: role === 'output' ? portList : [],
       outputs: role === 'input' ? portList : [],
-      ...nodeSize(role, 1, port.name + (port.width > 1 ? `[${port.width}]` : '')),
+      ...scaled(nodeSize(role, 1, port.name + (port.width > 1 ? `[${port.width}]` : '')), scale),
     };
   });
 }
@@ -425,8 +430,8 @@ function bounds(nodes: PlacedNode[], wires: PlacedWire[]): Layout {
   return { nodes, wires, width, height };
 }
 
-export function layoutView(view: SchematicView): Layout {
-  const graphNodes = [...terminalNodes(view), ...view.nodes.map(toGraphNode)];
+export function layoutView(view: SchematicView, terminalScale = 1): Layout {
+  const graphNodes = [...terminalNodes(view, terminalScale), ...view.nodes.map(toGraphNode)];
   const edges = toGraphEdges(view.edges, new Set(graphNodes.map((node) => node.id)));
   const back = findBackEdges(graphNodes, edges);
   const forward = edges.filter((edge) => !back.has(edge.index));

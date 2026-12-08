@@ -3,17 +3,11 @@ import { ICONS, LOGO_MARK } from './icons';
 import { DEFAULT_SPEED_INDEX, SPEED_STEPS, speedLabel } from './speed';
 import type { RunSpeed } from '../engine/types';
 
-export const GITHUB_URL = 'https://github.com/leonard-roepcke/phdl';
-
 export interface TopbarCallbacks {
   onStep(): void;
   onToggleRun(): void;
   onReset(): void;
   onSpeed(speed: RunSpeed): void;
-  onToggleGateDelay(): void;
-  onShare(): void;
-  onLearn(): void;
-  onHelp(): void;
 }
 
 export interface Topbar {
@@ -24,7 +18,6 @@ export interface Topbar {
   setHz(text: string, active: boolean): void;
   setEngine(kind: string, detail: string): void;
   setSimEnabled(enabled: boolean): void;
-  setGateDelay(enabled: boolean): void;
 }
 
 function speedControl(callbacks: TopbarCallbacks): HTMLElement {
@@ -46,19 +39,13 @@ function speedControl(callbacks: TopbarCallbacks): HTMLElement {
   return el('div', { class: 'speed' }, [icon(ICONS.gauge), slider, value]);
 }
 
-export function createTopbar(fileSlot: HTMLElement, callbacks: TopbarCallbacks): Topbar {
+export function createTopbar(fileSlot: HTMLElement, menuSlot: HTMLElement, callbacks: TopbarCallbacks): Topbar {
   const statusDot = el('span', { class: 'status-dot' });
   const statusText = el('span', { class: 'status-text', text: 'Starting…' });
   const status = el('div', { class: 'status-pill is-busy' }, [statusDot, statusText]);
   const runButton = el('button', { class: 'run-button', title: 'Run / pause (R)', on: { click: callbacks.onToggleRun } }, [icon(ICONS.play), el('span', { class: 'run-label', text: 'Run' })]);
   const stepButton = el('button', { class: 'icon-button', title: 'Step one cycle (Space)', on: { click: callbacks.onStep } }, [icon(ICONS.step)]);
   const resetButton = el('button', { class: 'icon-button', title: 'Reset (Shift+R)', on: { click: callbacks.onReset } }, [icon(ICONS.reset)]);
-  const gateDelayButton = el('button', {
-    class: 'gate-delay-toggle',
-    title: 'Gate delay: each tick moves signals one gate forward',
-    attrs: { 'aria-pressed': 'false' },
-    on: { click: callbacks.onToggleGateDelay },
-  }, [icon(ICONS.gateDelay), el('span', { class: 'button-label', text: 'Gate delay' })]);
   const cycleValue = el('span', { class: 'meter-value', text: '0' });
   const hzValue = el('span', { class: 'meter-value', text: '—' });
   const engineBadge = el('span', { class: 'engine-badge', text: '…' });
@@ -67,7 +54,6 @@ export function createTopbar(fileSlot: HTMLElement, callbacks: TopbarCallbacks):
     stepButton,
     runButton,
     speedControl(callbacks),
-    gateDelayButton,
     el('div', { class: 'meters' }, [
       el('div', { class: 'meter' }, [el('span', { class: 'meter-label', text: 'Cycle' }), cycleValue]),
       el('div', { class: 'meter meter-hz' }, [el('span', { class: 'meter-label', text: 'Rate' }), hzValue]),
@@ -83,10 +69,7 @@ export function createTopbar(fileSlot: HTMLElement, callbacks: TopbarCallbacks):
     transport,
     el('div', { class: 'topbar-right' }, [
       engineBadge,
-      el('button', { class: 'button ghost', title: 'Language reference (L)', on: { click: callbacks.onLearn } }, [icon(ICONS.book), el('span', { class: 'button-label', text: 'Learn' })]),
-      el('button', { class: 'button ghost', title: 'Copy a share link', on: { click: callbacks.onShare } }, [icon(ICONS.share), el('span', { class: 'button-label', text: 'Share' })]),
-      el('button', { class: 'icon-button', title: 'Keyboard shortcuts (?)', on: { click: callbacks.onHelp } }, [icon(ICONS.keyboard)]),
-      el('a', { class: 'icon-button', title: 'phdl on GitHub', attrs: { href: GITHUB_URL, target: '_blank', rel: 'noopener' } }, [icon(ICONS.github)]),
+      menuSlot,
     ]),
   ]);
   return {
@@ -113,10 +96,6 @@ export function createTopbar(fileSlot: HTMLElement, callbacks: TopbarCallbacks):
     },
     setSimEnabled(enabled) {
       transport.classList.toggle('is-disabled', !enabled);
-    },
-    setGateDelay(enabled) {
-      gateDelayButton.classList.toggle('is-on', enabled);
-      gateDelayButton.setAttribute('aria-pressed', String(enabled));
     },
   };
 }

@@ -27,13 +27,20 @@ export function nodeIdentities(view: SchematicView): Map<string, string> {
   return identities;
 }
 
+function anchorOf(node: PlacedNode): Offset {
+  if (node.role === 'input') return { x: node.left + node.width, y: node.top + node.height / 2 };
+  if (node.role === 'output') return { x: node.left, y: node.top + node.height / 2 };
+  return { x: node.left, y: node.top };
+}
+
 export function absolutePositions(previous: Placement): Map<string, Offset> {
   const positions = new Map<string, Offset>();
   for (const node of previous.layout.nodes) {
     const identity = previous.identities.get(node.id);
     if (!identity) continue;
     const offset = previous.offsets.get(node.id) ?? { x: 0, y: 0 };
-    positions.set(identity, { x: node.left + offset.x, y: node.top + offset.y });
+    const anchor = anchorOf(node);
+    positions.set(identity, { x: anchor.x + offset.x, y: anchor.y + offset.y });
   }
   return positions;
 }
@@ -55,8 +62,8 @@ function overlaps(rect: Rect, other: Rect): boolean {
   return rect.left < other.right + GAP && other.left < rect.right + GAP && rect.top < other.bottom + GAP && other.top < rect.bottom + GAP;
 }
 
-function freeOffset(node: PlacedNode, taken: Rect[]): Offset {
-  const offset = { x: 0, y: 0 };
+function freeOffset(node: PlacedNode, taken: Rect[], start: Offset = { x: 0, y: 0 }): Offset {
+  const offset = { ...start };
   for (let attempt = 0; attempt < 200; attempt++) {
     const blocker = taken.find((rect) => overlaps(rectOf(node, offset), rect));
     if (!blocker) return offset;
@@ -70,10 +77,19 @@ export function offsetsFromPositions(positions: Map<string, Offset>, layout: Lay
   const fresh: PlacedNode[] = [];
   for (const node of layout.nodes) {
     const position = positions.get(identities.get(node.id) ?? '');
-    if (position) offsets.set(node.id, { x: position.x - node.left, y: position.y - node.top });
+    const anchor = anchorOf(node);
+    if (position) offsets.set(node.id, { x: position.x - anchor.x, y: position.y - anchor.y });
     else fresh.push(node);
   }
-  const taken = layout.nodes.filter((node) => offsets.has(node.id)).map((node) => rectOf(node, offsets.get(node.id) ?? { x: 0, y: 0 }));
+  const isTerminal = (node: PlacedNode) => node.role === 'input' || node.role === 'output';
+  const kept = layout.nodes.filter((node) => offsets.has(node.id));
+  const taken = kept.filter((node) => !isTerminal(node)).map((node) => rectOf(node, offsets.get(node.id) ?? { x: 0, y: 0 }));
+  const terminals = kept.filter(isTerminal).sort((first, second) => rectOf(first, offsets.get(first.id) ?? { x: 0, y: 0 }).top - rectOf(second, offsets.get(second.id) ?? { x: 0, y: 0 }).top);
+  for (const node of terminals) {
+    const offset = freeOffset(node, taken, offsets.get(node.id));
+    offsets.set(node.id, offset);
+    taken.push(rectOf(node, offset));
+  }
   for (const node of fresh) {
     const offset = freeOffset(node, taken);
     offsets.set(node.id, offset);

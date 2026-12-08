@@ -286,16 +286,6 @@
   }
 }
 
-.sb-toggle.is-on {
-  color: #0b0d12;
-  background: var(--signal);
-}
-
-.sb-toggle.is-on:hover {
-  color: #0b0d12;
-  background: #5af0b9;
-}
-
 .visual-palette {
   position: absolute;
   left: 10px;

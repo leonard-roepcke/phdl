@@ -38,6 +38,8 @@ export interface SchematicCallbacks {
   onVisualMove(from: ConnectTarget | null, to: ConnectTarget | null, chip: string): void;
 }
 
+const LARGE_TERMINAL_SCALE = 1.8;
+
 function structureKey(view: SchematicView): string {
   const nodes = view.nodes.map((node) => `${node.id}:${node.kind}:${node.inputs.length}/${node.outputs.length}`).join(',');
   const edges = view.edges.map((edge) => `${edge.from.node}.${edge.from.port}>${edge.to.node}.${edge.to.port}`).join(',');
@@ -87,6 +89,7 @@ export class SchematicPanel {
   private portValues = new Map<string, string | undefined>();
   private popover: InputPopover | null = null;
   private arrangements = new Map<string, Map<string, Offset>>();
+  private terminalScale = 1;
 
   constructor(private readonly callbacks: SchematicCallbacks) {
     this.world = svg('g', { class: 'world' });
@@ -201,7 +204,7 @@ export class SchematicPanel {
   }
 
   private rebuild(view: SchematicView, key: string): void {
-    const layout = layoutView(view);
+    const layout = layoutView(view, this.terminalScale);
     const output = renderLayout(layout, (index) => view.edges[index]?.label);
     const scope = `${view.path}|${view.chip}`;
     const identities = nodeIdentities(view);
@@ -249,6 +252,15 @@ export class SchematicPanel {
     ids.forEach((id) => this.placeNode(id));
     if (this.view) this.callbacks.onArrange(this.view.chip, null);
     this.fit();
+  }
+
+  setLargeTerminals(enabled: boolean): void {
+    const scale = enabled ? LARGE_TERMINAL_SCALE : 1;
+    if (scale === this.terminalScale) return;
+    this.terminalScale = scale;
+    if (!this.view) return;
+    this.rebuild(this.view, structureKey(this.view));
+    this.updateValues(this.view);
   }
 
   setVisual(enabled: boolean, chips: PaletteChip[]): void {

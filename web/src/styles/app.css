@@ -250,36 +250,6 @@ body.is-ready .app {
   color: var(--warning);
 }
 
-.gate-delay-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 10px;
-  border-radius: 8px;
-  border: 1px solid transparent;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text-2);
-  white-space: nowrap;
-  transition: background 0.15s var(--ease), color 0.15s var(--ease), border-color 0.15s var(--ease), transform 0.15s var(--ease);
-}
-
-.gate-delay-toggle:hover {
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--text-0);
-}
-
-.gate-delay-toggle:active {
-  transform: scale(0.96);
-}
-
-.gate-delay-toggle.is-on {
-  color: var(--accent-strong);
-  background: var(--accent-soft);
-  border-color: var(--accent-glow);
-}
-
 .meters {
   display: flex;
   align-items: stretch;
@@ -608,31 +578,6 @@ body.is-resizing-y * {
   animation: pulse 1.4s ease-in-out infinite;
 }
 
-.sb-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 20px;
-  padding: 0 8px;
-  border-radius: 5px;
-  color: var(--text-2);
-  transition: background 0.15s, color 0.15s;
-}
-
-.sb-button:hover {
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--text-0);
-}
-
-.sb-button.is-busy {
-  pointer-events: none;
-  color: var(--accent);
-}
-
-.sb-button.is-busy .icon {
-  animation: pulse 0.6s ease-in-out infinite;
-}
-
 @media (max-width: 1440px) {
   .topbar {
     grid-template-columns: minmax(0, 1fr) auto auto;
@@ -734,4 +679,55 @@ body.is-resizing-y * {
   .meters {
     display: none;
   }
+}
+
+.workspace.hide-code,
+.workspace.hide-right {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.workspace.hide-code > .editor-pane,
+.workspace.hide-code > .resizer,
+.workspace.hide-right > .resizer,
+.workspace.hide-right > .right {
+  display: none;
+}
+
+.workspace.hide-schematic .right,
+.workspace.hide-waveform .right {
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.workspace.hide-schematic .right > .schematic,
+.workspace.hide-waveform .right > .waveform,
+.workspace.hide-schematic .right > .wave-resizer,
+.workspace.hide-waveform .right > .wave-resizer {
+  display: none;
+}
+
+@media (max-width: 1100px) {
+  .workspace.hide-code,
+  .workspace.hide-right {
+    grid-template-rows: minmax(0, 1fr);
+  }
+}
+
+.schematic-top > .legend {
+  margin-left: auto;
+}
+
+.schematic-top > .pane-collapse {
+  pointer-events: auto;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgba(15, 18, 24, 0.82);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 8px 24px -12px rgba(0, 0, 0, 0.7);
+}
+
+.schematic-top > .pane-collapse:hover {
+  background: rgba(30, 35, 46, 0.92);
 }

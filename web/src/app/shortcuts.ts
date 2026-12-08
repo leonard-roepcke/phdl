@@ -1,4 +1,5 @@
 import { isTypingTarget } from '../util/dom';
+import type { PaneName } from './pane-visibility';
 
 export interface ShortcutActions {
   compile(): void;
@@ -15,7 +16,10 @@ export interface ShortcutActions {
   open(): void;
   newFile(): void;
   rename(): void;
+  togglePane(pane: PaneName): void;
 }
+
+const PANE_KEYS: Record<string, PaneName> = { Digit1: 'code', Digit2: 'schematic', Digit3: 'waveform' };
 
 function handleEscape(event: KeyboardEvent, actions: ShortcutActions): void {
   if (actions.escape()) {
@@ -33,6 +37,7 @@ function fileKey(event: KeyboardEvent, actions: ShortcutActions): boolean {
   if (mod && !event.shiftKey && key === 's') actions.save();
   else if (mod && !event.shiftKey && key === 'o') actions.open();
   else if (event.altKey && !mod && event.code === 'KeyN') actions.newFile();
+  else if (event.altKey && !mod && !event.shiftKey && event.code in PANE_KEYS) actions.togglePane(PANE_KEYS[event.code]);
   else if (event.key === 'F2') actions.rename();
   else return false;
   return true;

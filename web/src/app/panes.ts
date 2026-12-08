@@ -20,14 +20,15 @@ function target(panes: Pane[], key: string, vim: boolean): Pane | null {
   if (key in NEXT) return panes[(Math.max(0, current) + NEXT[key] + panes.length) % panes.length];
   if (!vim) return null;
   if (key === 'h') return panes[0];
-  if (key === 'l') return panes[current <= 0 ? 1 : current];
+  if (key === 'l') return panes[current <= 0 ? Math.min(1, panes.length - 1) : current];
   return null;
 }
 
 export function bindPaneNavigation(panes: Pane[], vimEnabled: () => boolean): void {
   window.addEventListener('keydown', (event) => {
     if (!event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
-    const pane = target(panes, event.key.toLowerCase(), vimEnabled());
+    const visible = panes.filter((candidate) => candidate.root.getClientRects().length > 0);
+    const pane = visible.length > 0 ? target(visible, event.key.toLowerCase(), vimEnabled()) : null;
     if (!pane) return;
     event.preventDefault();
     event.stopPropagation();

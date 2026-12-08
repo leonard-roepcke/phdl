@@ -1,0 +1,67 @@
+import { ICONS } from '../ui/icons';
+import type { MenuSection } from '../ui/app-menu';
+import type { PaneName } from './pane-visibility';
+
+const GITHUB_URL = 'https://github.com/leonard-roepcke/phdl';
+
+export interface MenuActions {
+  togglePane(pane: PaneName): void;
+  toggleLargeTerminals(): void;
+  toggleGateDelay(): void;
+  benchmark(): void;
+  toggleVim(): void;
+  toggleVisual(): void;
+  share(): void;
+  learn(): void;
+  help(): void;
+}
+
+export const paneEntryId = (pane: PaneName): string => `pane-${pane}`;
+
+function viewSection(actions: MenuActions): MenuSection {
+  return {
+    title: 'View',
+    entries: [
+      { kind: 'toggle', id: paneEntryId('code'), label: 'Code', markup: ICONS.code, keys: ['Alt', '1'], toggle: () => actions.togglePane('code') },
+      { kind: 'toggle', id: paneEntryId('schematic'), label: 'Schematic', markup: ICONS.chip, keys: ['Alt', '2'], toggle: () => actions.togglePane('schematic') },
+      { kind: 'toggle', id: paneEntryId('waveform'), label: 'Waveform', markup: ICONS.wave, keys: ['Alt', '3'], toggle: () => actions.togglePane('waveform') },
+      { kind: 'toggle', id: 'large-terminals', label: 'Large inputs & outputs', markup: ICONS.io, toggle: actions.toggleLargeTerminals },
+    ],
+  };
+}
+
+function simulationSection(actions: MenuActions): MenuSection {
+  return {
+    title: 'Simulation',
+    entries: [
+      { kind: 'toggle', id: 'gate-delay', label: 'Gate delay', markup: ICONS.gateDelay, title: 'Each tick moves signals one gate forward', toggle: actions.toggleGateDelay },
+      { kind: 'action', id: 'benchmark', label: 'Benchmark', markup: ICONS.bolt, title: 'Measure raw simulation speed', run: actions.benchmark },
+    ],
+  };
+}
+
+function editorSection(actions: MenuActions): MenuSection {
+  return {
+    title: 'Editor',
+    entries: [
+      { kind: 'toggle', id: 'vim', label: 'Vim keys', markup: ICONS.keyboard, title: 'Esc normal, i insert, v visual · :w save · H/L switch design/test · Ctrl+H/J/K/L move between panes', toggle: actions.toggleVim },
+      { kind: 'toggle', id: 'visual', label: 'Visual editing', markup: ICONS.pencil, title: 'Add inputs, outputs, gates and chips in the schematic and wire them up; the code updates as you go', toggle: actions.toggleVisual },
+      { kind: 'action', id: 'share', label: 'Share', markup: ICONS.share, title: 'Copy a share link', run: actions.share },
+    ],
+  };
+}
+
+function helpSection(actions: MenuActions): MenuSection {
+  return {
+    title: 'Help',
+    entries: [
+      { kind: 'action', id: 'learn', label: 'Learn', markup: ICONS.book, title: 'Language reference', keys: ['L'], run: actions.learn },
+      { kind: 'action', id: 'help', label: 'Keyboard shortcuts', markup: ICONS.keyboard, keys: ['?'], run: actions.help },
+      { kind: 'link', id: 'github', label: 'phdl on GitHub', markup: ICONS.github, href: GITHUB_URL },
+    ],
+  };
+}
+
+export function menuSections(actions: MenuActions): MenuSection[] {
+  return [viewSection(actions), simulationSection(actions), editorSection(actions), helpSection(actions)];
+}

@@ -39,7 +39,7 @@ socket.addEventListener('message', (event) => {
 });
 const send = (method, params = {}) => new Promise((done) => { const id = nextId++; pending.set(id, done); socket.send(JSON.stringify({ id, method, params })); });
 const evaluate = async (expression) => (await send('Runtime.evaluate', { expression, returnByValue: true })).result?.result?.value;
-const terminals = () => evaluate(`[...document.querySelectorAll('.terminal')].map((node) => node.dataset.id + '=' + node.querySelector('.terminal-value').textContent.trim()).join(' ') + ' | gate delay ' + (document.querySelector('.gate-delay-toggle')?.getAttribute('aria-pressed') ?? '?') + ' | cycle ' + document.querySelector('.meter-value')?.textContent`);
+const terminals = () => evaluate(`[...document.querySelectorAll('.terminal')].map((node) => node.dataset.id + '=' + node.querySelector('.terminal-value').textContent.trim()).join(' ') + ' | gate delay ' + (document.querySelector('[data-entry="gate-delay"]')?.getAttribute('aria-checked') ?? '?') + ' | cycle ' + document.querySelector('.meter-value')?.textContent`);
 
 function selectorFor(id) {
   return id.startsWith('css:') ? id.slice(4) : `.terminal[data-id="${id}"] .terminal-frame`;
@@ -69,11 +69,11 @@ async function drag(spec) {
 
 const rects = () => evaluate(`[...document.querySelectorAll('.schematic-surface .node')].map((node) => { const rect = node.getBoundingClientRect(); return (node.dataset.id.includes(':') ? node.dataset.id : node.textContent.trim().slice(0, 10)) + '@' + Math.round(rect.x) + ',' + Math.round(rect.y); }).join(' ')`);
 
-async function pressCtrl(key) {
-  const code = `Key${key.toUpperCase()}`;
+async function pressKey(key, modifiers) {
+  const code = /^\d$/.test(key) ? `Digit${key}` : `Key${key.toUpperCase()}`;
   const keyCode = key.toUpperCase().charCodeAt(0);
   for (const type of ['keyDown', 'keyUp']) {
-    await send('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode: keyCode, modifiers: 2 });
+    await send('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode: keyCode, modifiers });
   }
   await wait(600);
 }
@@ -90,7 +90,8 @@ async function click(id) {
   if (id.startsWith('drag:')) return drag(id.slice(5));
   if (id === 'rects') return console.log('  rects:', await rects());
   if (id.startsWith('eval:')) return console.log('  eval:', JSON.stringify(await evaluate(id.slice(5))));
-  if (id.startsWith('ctrl+')) return pressCtrl(id.slice(5));
+  if (id.startsWith('ctrl+')) return pressKey(id.slice(5), 2);
+  if (id.startsWith('alt+')) return pressKey(id.slice(4), 1);
   if (id === 'reload') return reload();
   const box = await evaluate(`(() => { const rect = document.querySelector(${JSON.stringify(selectorFor(id))})?.getBoundingClientRect(); return rect && [rect.x + rect.width / 2, rect.y + rect.height / 2]; })()`);
   if (!box) throw new Error(`no terminal ${id}`);

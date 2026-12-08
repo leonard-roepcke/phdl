@@ -9,9 +9,6 @@ export interface Statusbar {
   setStats(stats: CompileStats | null): void;
   setProblems(errors: number, warnings: number): void;
   setOscillating(oscillating: boolean): void;
-  setBenchBusy(busy: boolean): void;
-  setVim(enabled: boolean): void;
-  setVisual(enabled: boolean): void;
 }
 
 const STAT_FIELDS: [keyof CompileStats, string][] = [
@@ -22,24 +19,15 @@ const STAT_FIELDS: [keyof CompileStats, string][] = [
   ['instances', 'instances'],
 ];
 
-export interface StatusbarCallbacks {
-  onBench(): void;
-  onToggleVim(): void;
-  onToggleVisual(): void;
-}
-
-export function createStatusbar(callbacks: StatusbarCallbacks): Statusbar {
+export function createStatusbar(): Statusbar {
   const cursor = el('span', { class: 'sb-item', text: 'Ln 1, Col 1' });
   const stats = el('div', { class: 'sb-stats' });
   const problems = el('span', { class: 'sb-item sb-problems' });
   const oscillation = el('span', { class: 'sb-item sb-osc' }, [icon(ICONS.warn), el('span', { text: 'oscillating' })]);
-  const benchButton = el('button', { class: 'sb-button', title: 'Measure raw simulation speed', on: { click: callbacks.onBench } }, [icon(ICONS.bolt), el('span', { text: 'Benchmark' })]);
-  const vimButton = el('button', { class: 'sb-button sb-toggle', title: 'Vim keys: Esc normal, i insert, v visual · :w save · H/L switch design/test · Ctrl+H/J/K/L move between panes', on: { click: callbacks.onToggleVim } }, [el('span', { text: 'Vim' })]);
-  const visualButton = el('button', { class: 'sb-button sb-toggle', title: 'Visual editing: add inputs, outputs, gates and chips in the schematic and wire them up; the code updates as you go', on: { click: callbacks.onToggleVisual } }, [el('span', { text: 'Visual' })]);
   const root = el('footer', { class: 'statusbar' }, [
     el('div', { class: 'sb-left' }, [problems, cursor]),
     stats,
-    el('div', { class: 'sb-right' }, [oscillation, visualButton, vimButton, benchButton]),
+    el('div', { class: 'sb-right' }, [oscillation]),
   ]);
   return {
     root,
@@ -57,8 +45,5 @@ export function createStatusbar(callbacks: StatusbarCallbacks): Statusbar {
       );
     },
     setOscillating: (value) => oscillation.classList.toggle('is-visible', value),
-    setBenchBusy: (busy) => benchButton.classList.toggle('is-busy', busy),
-    setVim: (enabled) => vimButton.classList.toggle('is-on', enabled),
-    setVisual: (enabled) => visualButton.classList.toggle('is-on', enabled),
   };
 }

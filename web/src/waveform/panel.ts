@@ -30,7 +30,7 @@ export class WaveformPanel {
     const body = el('div', { class: 'wave-body' }, [this.canvas, this.emptyState]);
     this.root = el('section', { class: 'panel waveform', attrs: { tabindex: '-1' } }, [this.header(), body]);
     this.bindEvents(body);
-    new ResizeObserver(() => this.markDirty()).observe(body);
+    new ResizeObserver(() => this.onResize()).observe(body);
     requestAnimationFrame(() => this.frame());
   }
 
@@ -135,6 +135,11 @@ export class WaveformPanel {
     this.follow = follow;
     this.followButton.classList.toggle('is-on', follow);
     if (follow) this.scrollToEnd();
+    this.markDirty();
+  }
+
+  private onResize(): void {
+    if (this.follow) this.scrollToEnd();
     this.markDirty();
   }
 

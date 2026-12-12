@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
+use super::timing::{TimedGate, Timing, gate_shape};
 use super::{LIBRARY_BEGIN, LIBRARY_END};
 use crate::ast::Program;
 use crate::compile::find_top;
@@ -158,13 +159,17 @@ pub fn design_graph(src: &str) -> Res<DesignGraph> {
         })
         .collect();
     let names = spec_names(&keys);
+    let timings: Vec<Option<Timing>> = designs.iter().map(Timing::build).collect();
+    let timed = timed_specs(&designs, &timings);
     let mut chips: Vec<ChipGraph> = specs
         .iter()
-        .map(|spec| {
+        .zip(&keys)
+        .map(|(spec, key)| {
             let design = &designs[spec.design];
             let instance = &design.instances[spec.instance];
             let line = chip_line(&program, &instance.chip);
-            let mut graph = build_chip(design, instance, &names);
+            let timing = timings[spec.design].as_ref().filter(|_| timed.contains(key));
+            let mut graph = build_chip(design, instance, &names, timing);
             graph.name = names[&(instance.chip.clone(), instance.params.clone())].clone();
             graph.line = line;
             graph.library = library.iter().any(|(from, to)| (*from..=*to).contains(&line));
@@ -174,6 +179,23 @@ pub fn design_graph(src: &str) -> Res<DesignGraph> {
     mark_clocked(&mut chips);
     order_chips(&mut chips, &top);
     Ok(DesignGraph { top, chips })
+}
+
+fn timed_specs(designs: &[Design], timings: &[Option<Timing>]) -> HashSet<SpecKey> {
+    let mut timed = HashSet::new();
+    for (design, timing) in designs.iter().zip(timings) {
+        let Some(timing) = timing else { continue };
+        for instance in &design.instances {
+            let touched = instance.items.iter().any(|item| match item {
+                GraphItem::Op(node) => timing.touches(design, node),
+                GraphItem::Child(_) => false,
+            });
+            if touched {
+                timed.insert((instance.chip.clone(), instance.params.clone()));
+            }
+        }
+    }
+    timed
 }
 
 fn library_lines(src: &str) -> Vec<(u32, u32)> {
@@ -235,7 +257,10 @@ fn spec_names(keys: &[SpecKey]) -> HashMap<SpecKey, String> {
         .map(|key| {
             let (chip, params) = key;
             let name = if counts[chip.as_str()] > 1 {
-                let values: Vec<String> = params.iter().map(|(_, value)| value.to_string().replace('-', "m")).collect();
+                let values: Vec<String> = params
+                    .iter()
+                    .map(|(_, value)| value.to_string().replace('-', "m"))
+                    .collect();
                 format!("{chip}_{}", values.join("_"))
             } else {
                 chip.clone()
@@ -245,7 +270,19 @@ fn spec_names(keys: &[SpecKey]) -> HashMap<SpecKey, String> {
         .collect()
 }
 
-fn build_chip(design: &Design, instance: &Instance, names: &HashMap<SpecKey, String>) -> ChipGraph {
+enum Pending {
+    Nets(NamedNets),
+    Ready(Connection),
+}
+
+type PendingPart = (PartKind, Vec<Pending>, Vec<(PortSpec, usize)>);
+
+fn build_chip(
+    design: &Design,
+    instance: &Instance,
+    names: &HashMap<SpecKey, String>,
+    timing: Option<&Timing>,
+) -> ChipGraph {
     let mut builder = ChipBuilder {
         design,
         instance,
@@ -255,8 +292,16 @@ fn build_chip(design: &Design, instance: &Instance, names: &HashMap<SpecKey, Str
     for (index, port) in instance.inputs.iter().enumerate() {
         builder.add_source(Owner::Input(index), &port.nets, Some(port.name.clone()));
     }
-    let mut parts = Vec::new();
+    let mut parts: Vec<PendingPart> = Vec::new();
     for item in &instance.items {
+        let gates = match (item, timing) {
+            (GraphItem::Op(node), Some(timing)) => timing.expand(design, node),
+            _ => Vec::new(),
+        };
+        if let (GraphItem::Op(node), false) = (item, gates.is_empty()) {
+            builder.add_timed_inplace(node, &gates, &mut parts);
+            continue;
+        }
         let Some((kind, inputs, outputs)) = builder.part_shape(item, names) else {
             continue;
         };
@@ -265,19 +310,16 @@ fn build_chip(design: &Design, instance: &Instance, names: &HashMap<SpecKey, Str
         for (port_index, port) in outputs.iter().enumerate() {
             let name = builder.local_name(port, &kind);
             let source = builder.add_source(Owner::Part { part, port: port_index }, &port.nets, name);
-            let spec = PortSpec {
-                name: port.name.clone(),
-                width: port.nets.len(),
-            };
-            part_outputs.push((spec, source));
+            part_outputs.push((spec_of(port), source));
         }
-        parts.push((kind, inputs, part_outputs));
+        let pending = inputs.iter().cloned().map(Pending::Nets).collect();
+        parts.push((kind, pending, part_outputs));
     }
     let parts = parts
         .into_iter()
         .map(|(kind, inputs, outputs)| Part {
             kind,
-            inputs: inputs.iter().map(|port| builder.connection(port)).collect(),
+            inputs: inputs.into_iter().map(|input| builder.resolve_pending(input)).collect(),
             outputs,
         })
         .collect();
@@ -294,6 +336,27 @@ fn build_chip(design: &Design, instance: &Instance, names: &HashMap<SpecKey, Str
         sources: builder.sources,
         parts,
     }
+}
+
+fn spec_of(port: &NamedNets) -> PortSpec {
+    PortSpec {
+        name: port.name.clone(),
+        width: port.nets.len(),
+    }
+}
+
+fn op_kind(kind: &str, op: &str, init: i128) -> PartKind {
+    PartKind::Op(OpPart {
+        kind: kind.to_string(),
+        op: op.to_string(),
+        label: if init == 0 {
+            op.to_string()
+        } else {
+            format!("{op} init={init}")
+        },
+        init,
+        rom: Vec::new(),
+    })
 }
 
 fn port_specs(ports: &[NamedNets]) -> Vec<PortSpec> {
@@ -398,6 +461,70 @@ impl<'a> ChipBuilder<'a> {
         match kind {
             PartKind::Chip { label, .. } if !is_auto_label(label) => Some(label.clone()),
             _ => None,
+        }
+    }
+
+    fn add_timed_inplace(&mut self, node: &OpNode, gates: &[TimedGate], parts: &mut Vec<PendingPart>) {
+        let named: HashMap<u32, String> = node
+            .outputs
+            .iter()
+            .filter(|port| port.nets.len() == 1)
+            .filter_map(|port| Some((port.nets[0], self.local_name(port, &op_kind("gate", "gate", 0))?)))
+            .collect();
+        for gate in gates {
+            let (kind, op, ports) = gate_shape(gate.op);
+            let combined = self.sources.len();
+            self.sources.push(Source {
+                owner: Owner::Part {
+                    part: parts.len(),
+                    port: 0,
+                },
+                width: 1,
+                name: None,
+            });
+            let inputs = ports
+                .iter()
+                .zip(&gate.ins)
+                .map(|(port, &net)| {
+                    Pending::Nets(NamedNets {
+                        name: port.to_string(),
+                        nets: vec![net],
+                    })
+                })
+                .collect();
+            let out = PortSpec {
+                name: "out".to_string(),
+                width: 1,
+            };
+            parts.push((op_kind(kind, op, 0), inputs, vec![(out, combined)]));
+            let owner = Owner::Part {
+                part: parts.len(),
+                port: 0,
+            };
+            let stored = self.add_source(owner, &[gate.out], named.get(&gate.out).cloned());
+            let data = Connection {
+                port: "d".to_string(),
+                bits: vec![Bit::From {
+                    source: combined,
+                    bit: 0,
+                }],
+            };
+            let q = PortSpec {
+                name: "q".to_string(),
+                width: 1,
+            };
+            parts.push((
+                op_kind("reg", "reg", i128::from(gate.init)),
+                vec![Pending::Ready(data)],
+                vec![(q, stored)],
+            ));
+        }
+    }
+
+    fn resolve_pending(&self, input: Pending) -> Connection {
+        match input {
+            Pending::Nets(port) => self.connection(&port),
+            Pending::Ready(connection) => connection,
         }
     }
 

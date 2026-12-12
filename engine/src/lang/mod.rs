@@ -1,5 +1,6 @@
 pub mod graph;
 pub mod hdl;
+pub mod timing;
 pub mod vhdl;
 
 use crate::error::{Diag, Res, Span};
@@ -34,11 +35,7 @@ pub struct Translation {
 impl Translation {
     pub fn source_line(&self, line: u32) -> u32 {
         let index = (line.max(1) - 1) as usize;
-        self.lines
-            .get(index)
-            .or(self.lines.last())
-            .copied()
-            .unwrap_or(1)
+        self.lines.get(index).or(self.lines.last()).copied().unwrap_or(1)
     }
 }
 
@@ -69,10 +66,7 @@ impl Writer {
     pub fn finish(self) -> Translation {
         let mut text = self.lines.join("\n");
         text.push('\n');
-        Translation {
-            text,
-            lines: self.map,
-        }
+        Translation { text, lines: self.map }
     }
 }
 

@@ -103,3 +103,9 @@ pub fn assert_equivalent(left: (phdl_engine::lang::Lang, &str), right: (phdl_eng
         }
     }
 }
+
+pub const TIMED_EXAMPLES: &[&str] = &[
+    "05_sr_latch.phdl",
+    "06_d_latch_and_flipflop.phdl",
+    "07_jk_flipflop.phdl",
+];

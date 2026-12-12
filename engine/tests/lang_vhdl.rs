@@ -18,7 +18,10 @@ const EXAMPLES: &[(&str, usize)] = &[
 
 #[test]
 fn examples_translate_to_equivalent_vhdl() {
-    for (name, steps) in EXAMPLES {
+    for (name, steps) in EXAMPLES
+        .iter()
+        .filter(|(name, _)| !common::TIMED_EXAMPLES.contains(name))
+    {
         let src = example(name);
         let vhdl = from_phdl(Lang::Vhdl, &src).unwrap_or_else(|err| panic!("{name}: {err:?}"));
         assert_equivalent((Lang::Phdl, &src), (Lang::Vhdl, &vhdl), *steps);

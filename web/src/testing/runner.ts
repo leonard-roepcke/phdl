@@ -1,6 +1,6 @@
-import type { CompileSuccess, Engine, PortInfo, SourceMessage } from '../engine/types';
-import { formatHex, maskFor, parseHex } from '../util/hex';
-import type { TestCase, TestStep, TestSuite } from './parse';
+import type { CompileSuccess, Engine, PortInfo, SourceMessage } from '../engine/types.ts';
+import { formatHex, maskFor, parseHex } from '../util/hex.ts';
+import type { TestCase, TestStep, TestSuite } from './parse.ts';
 
 export interface TestResult {
   test: TestCase;
@@ -83,10 +83,11 @@ export interface TestedDesign {
   source: string;
 }
 
-export async function runSuite(engine: Engine, design: TestedDesign, suite: TestSuite): Promise<SuiteResult> {
+export async function runSuite(engine: Engine, design: TestedDesign, suite: TestSuite, isStale: () => boolean = () => false): Promise<SuiteResult> {
   const results: TestResult[] = [];
   let last: CompileSuccess | null = null;
   for (const test of suite.tests) {
+    if (isStale()) return { results, last };
     const outcome = await runTest(engine, design, test);
     results.push({ test, failure: outcome.failure, step: outcome.step });
     last = outcome.design ?? last;

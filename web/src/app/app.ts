@@ -61,6 +61,7 @@ export class App {
   private speed: RunSpeed = SPEED_STEPS[DEFAULT_SPEED_INDEX];
   private compileTimer: ReturnType<typeof setTimeout> | null = null;
   private compileSeq = 0;
+  private engineWork: Promise<void> = Promise.resolve();
   private readonly files: ProjectController;
   private readonly chipChoice = new Map<string, string>();
   private readonly tabs: EditorTabs;
@@ -263,18 +264,25 @@ export class App {
     this.compileTimer = null;
     if (!this.engine) return;
     const seq = ++this.compileSeq;
+    const engine = this.engine;
+    this.engineWork = this.engineWork.then(() => this.compileQueued(engine, seq)).catch((error: unknown) => console.error(error));
+    await this.engineWork;
+  }
+
+  private async compileQueued(engine: Engine, seq: number): Promise<void> {
+    if (seq !== this.compileSeq) return;
     if (this.files.tab !== 'design') {
-      await this.runTests(this.engine, seq);
+      await this.runTests(engine, seq);
       return;
     }
     const wasRunning = this.running;
     this.compiledSource = this.editor.getSource();
     this.topbar.setStatus('busy', 'Compiling…');
-    const result = await this.compileSource(this.engine);
+    const result = await this.compileSource(engine);
     if (seq !== this.compileSeq) return;
     this.applyCompile(result);
     if (result.ok) await this.ensureValidPath();
-    if (result.ok && wasRunning) this.engine.run(this.speed);
+    if (result.ok && wasRunning) engine.run(this.speed);
     else this.setRunning(false);
   }
 
@@ -290,7 +298,7 @@ export class App {
       return;
     }
     this.topbar.setStatus('busy', 'Running tests…');
-    const outcome = await runSuite(engine, { lang: LANG_CODE[suite.design ? 'phdl' : lang], source: designSource }, suite);
+    const outcome = await runSuite(engine, { lang: LANG_CODE[suite.design ? 'phdl' : lang], source: designSource }, suite, () => seq !== this.compileSeq);
     if (seq !== this.compileSeq) return;
     this.showTestResults(outcome);
   }

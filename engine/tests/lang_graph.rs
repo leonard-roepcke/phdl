@@ -8,15 +8,26 @@ fn full_adder_graph_names_parts_and_sources() {
     assert_eq!(graph.top, "Adders");
     let names: Vec<&str> = graph.chips.iter().map(|chip| chip.name.as_str()).collect();
     assert_eq!(names.last(), Some(&"Adders"));
-    let half = graph.chips.iter().find(|chip| chip.name == "HalfAdder").expect("half adder");
+    let half = graph
+        .chips
+        .iter()
+        .find(|chip| chip.name == "HalfAdder")
+        .expect("half adder");
     assert_eq!(half.parts.len(), 2);
     let source_names = half.source_names(|_| false);
     assert_eq!(&source_names[..2], &["a".to_string(), "b".to_string()]);
     let sum = &half.outputs[0];
-    let Bit::From { source, .. } = sum.bits[0] else { panic!("sum is driven") };
+    let Bit::From { source, .. } = sum.bits[0] else {
+        panic!("sum is driven")
+    };
     assert!(matches!(half.sources[source].owner, Owner::Part { part: 0, .. }));
     let adders = graph.chips.last().unwrap();
-    assert!(adders.parts.iter().any(|part| matches!(&part.kind, PartKind::Chip { chip, .. } if chip == "FullAdder")));
+    assert!(
+        adders
+            .parts
+            .iter()
+            .any(|part| matches!(&part.kind, PartKind::Chip { chip, .. } if chip == "FullAdder"))
+    );
 }
 
 #[test]

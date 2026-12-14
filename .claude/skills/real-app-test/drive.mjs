@@ -107,7 +107,8 @@ async function click(id) {
   await wait(600);
 }
 
-await send('Emulation.setDeviceMetricsOverride', { width: 1600, height: 1000, deviceScaleFactor: 1, mobile: false });
+const [viewWidth, viewHeight] = (process.env.VIEWPORT ?? '1600x1000').split('x').map(Number);
+await send('Emulation.setDeviceMetricsOverride', { width: viewWidth, height: viewHeight, deviceScaleFactor: 1, mobile: false });
 await send('Page.enable');
 const preset = process.env.PRESET_STORAGE ? readFileSync(process.env.PRESET_STORAGE, 'utf8') : '{}';
 await send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('phdl.welcomed.v1', '1'); if (!sessionStorage.getItem('preset')) { sessionStorage.setItem('preset', '1'); for (const [key, value] of Object.entries(${preset})) localStorage.setItem(key, value); }` });

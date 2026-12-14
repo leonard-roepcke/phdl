@@ -10,9 +10,14 @@ description: Test a phdl change from the user's side in the real browser app (WA
    - `<clicks>`: comma-separated terminal ids to click in order, e.g. `in:en,in:a,in:a` (single-bit inputs toggle on click). Use `css:<selector>` to click any element (e.g. `css:button[title^="Step"]`; menu items need the menu open first: `css:.app-menu-trigger,css:[data-entry="large-terminals"]`) `wait:<ms>` to pause, `drag:<selector>=><selector>` (or `=>+dx:dy`) to drag, `ctrl+<key>` / `alt+<key>` for a shortcut (e.g. `ctrl+s` saves, `alt+1` toggles the code pane), `reload` to reload the page, `eval:<js>` to print a value, `rects` to print every schematic block's screen position (use it before/after an edit to prove nothing moved), and `type:<text>` to type into the focused element (click `css:.cm-content` first; `\n` is a newline; commas can't appear inside one click, so use `eval:` for those).
    - `PRESET_STORAGE=<file.json>` fills localStorage with the JSON object's keys before the first load (e.g. an old `phdl.files.v1` index to test migration); `<TopChip>` `-` skips choosing a chip (for designs that don't compile); `NO_SHARE=1` opens the app without the `#code=` link so the saved projects load.
    - Language switch: `css:.lang-option[data-lang="hdl"]` (or `alt+l`); tabs: `css:.editor-tab[data-tab="test"]`; project files: `css:.file-trigger,css:.project-file[data-file="tst"]`.
+   - `VIEWPORT=1280x720` sets the window size (default 1600x1000); laptop sizes are 1280x720 and 1366x768.
    - It prints every terminal value (`in:x=…`, `out:y=…`) at the start and after each click.
 5. Check that the printed values are what a user expects, then Read the screenshot and look for visual problems (truncation, overlap, error banners).
 6. Stop the dev server.
 
 Example (toggle register `chip Toggle(en) -> q: q = reg(~q, en=en)`; with `en` on, `q` must flip on every Step):
 `drive.mjs design.phdl Toggle 'in:en,css:button[title^="Step"],css:button[title^="Step"],css:button[title^="Step"]' out.png`
+
+Editor tab bar at laptop width (manual regression check, layout can't be unit-tested): for `VIEWPORT` 1280x720, 1366x768 and 1600x1000, with the HDL language and each of the design and test tabs active, run
+`eval:[...document.querySelectorAll(".editor-tab .tab-name")].map(n=>n.clientWidth+"/"+n.scrollWidth).join(" ")`.
+Every visible name must show equal numbers (not cut off). Inactive tabs show as evenly spaced icons when space is short (0/0).

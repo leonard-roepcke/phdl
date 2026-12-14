@@ -549,3 +549,49 @@
 .editor-head .editor-tab .icon {
   flex: none;
 }
+
+.editor-head .panel-actions,
+.editor-head .lang-switch,
+.editor-head .run-file,
+.editor-head .editor-tab:not(.is-active) {
+  flex: none;
+}
+
+.editor-head .editor-tab.is-active {
+  flex: 0 1 auto;
+  max-width: none;
+}
+
+.editor-head.is-compact .editor-tab:not(.is-active) {
+  width: 30px;
+  padding: 0;
+  justify-content: center;
+}
+
+.editor-head.is-compact .editor-tab:not(.is-active) .tab-name,
+.editor-head.is-compact .editor-tab:not(.is-active) .tab-badge {
+  display: none;
+}
+
+.editor-head.is-tight .run-file-label {
+  display: none;
+}
+
+.editor-head.is-tight .run-file {
+  width: 32px;
+  padding: 0;
+  justify-content: center;
+}
+
+.editor-head.is-narrow .lang-switch {
+  margin-right: 0;
+}
+
+.editor-head.is-narrow .lang-option {
+  padding: 0 4px;
+}
+
+.editor-head.is-narrow .editor-tab.is-active {
+  padding: 0 6px;
+  gap: 5px;
+}

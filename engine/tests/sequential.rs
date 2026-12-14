@@ -173,3 +173,61 @@ fn jk_flipflop_example_toggles_once_per_clock() {
     assert_eq!(get(&engine, "q"), 0, "reset");
     assert_eq!(get(&engine, "count"), 14);
 }
+
+const USER_JK: &str = "
+chip SR_Latch(s, r) -> (q, nq):
+    q = reg(0 if r else (1 if s else q))
+    nq = not q
+
+chip JK_Latch(j, k, c) -> (q, nq):
+    q_in = j and c and nq
+    nq_in = k and c and q
+    q, nq = SR_Latch(q_in, nq_in)
+
+chip Flank(inp) -> out:
+    prev = reg(inp)
+    out = inp and not prev
+
+chip JK_Flip_Flop(j, k, c) -> (q, nq):
+    q, nq = JK_Latch(j, k, Flank(c))
+";
+
+fn press_c(engine: &mut phdl_engine::engine::Engine, cycles_high: u32) {
+    set(engine, "c", 1);
+    engine.cycle(cycles_high);
+    set(engine, "c", 0);
+    engine.cycle(1);
+}
+
+#[test]
+fn user_jk_flipflop_toggles_once_per_rising_edge_of_c() {
+    let mut engine = compiled(USER_JK);
+    assert_eq!((get(&engine, "q"), get(&engine, "nq")), (0, 1));
+    set(&mut engine, "j", 1);
+    set(&mut engine, "k", 1);
+    engine.cycle(3);
+    assert_eq!(get(&engine, "q"), 0, "no toggle without an edge on c");
+    press_c(&mut engine, 5);
+    assert_eq!(get(&engine, "q"), 1, "one toggle even if c stays high");
+    press_c(&mut engine, 1);
+    assert_eq!(get(&engine, "q"), 0);
+    set(&mut engine, "j", 0);
+    press_c(&mut engine, 2);
+    assert_eq!(get(&engine, "q"), 0, "k resets");
+    set(&mut engine, "j", 1);
+    set(&mut engine, "k", 0);
+    press_c(&mut engine, 2);
+    assert_eq!((get(&engine, "q"), get(&engine, "nq")), (1, 0), "j sets");
+    set(&mut engine, "j", 0);
+    press_c(&mut engine, 2);
+    assert_eq!(get(&engine, "q"), 1, "j=k=0 holds");
+}
+
+#[test]
+fn user_jk_flipflop_translates_to_equivalent_hdl_and_vhdl() {
+    use phdl_engine::lang::{Lang, from_phdl};
+    for lang in [Lang::Hdl, Lang::Vhdl] {
+        let translated = from_phdl(lang, USER_JK).expect("translates");
+        common::assert_equivalent((Lang::Phdl, USER_JK), (lang, &translated), 60);
+    }
+}

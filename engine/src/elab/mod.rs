@@ -3,6 +3,7 @@ mod expr;
 mod frame;
 mod instance;
 pub mod ints;
+mod loops;
 mod lower;
 mod stmt;
 mod value;
@@ -45,6 +46,7 @@ pub fn elaborate(program: &Program, top: &str) -> Res<Elaborated> {
         return fail(Span::new(1, 1, 2), format!("top chip '{top}' is not defined"));
     };
     let frame = elab.run_top(chip)?;
+    loops::check_loops(&elab.design, program)?;
     elab.design.signals = elab.signals_of(&frame);
     elab.used_chips.insert(top.to_string());
     let extra = check_unused(program, &elab.used_chips)?;
@@ -64,6 +66,7 @@ fn check_unused(program: &Program, used: &HashSet<String>) -> Res<Vec<Diag>> {
         }
         let mut scratch = Elaborator::new(program)?;
         scratch.run_top(chip)?;
+        loops::check_loops(&scratch.design, program)?;
         checked.extend(scratch.used_chips);
         warnings.extend(scratch.warnings);
     }

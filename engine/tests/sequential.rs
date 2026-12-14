@@ -2,117 +2,6 @@ mod common;
 
 use common::{compiled, example, get, set, state};
 
-const SR: &str = "
-chip SRLatch(s_n, r_n) -> (q, q_n):
-    q = nand(s_n, q_n)
-    q_n = nand(r_n, q)
-";
-
-#[test]
-fn sr_latch_set_reset_hold() {
-    let mut engine = compiled(SR);
-    set(&mut engine, "s_n", 1);
-    set(&mut engine, "r_n", 1);
-    set(&mut engine, "s_n", 0);
-    assert_eq!((get(&engine, "q"), get(&engine, "q_n")), (1, 0), "set");
-    set(&mut engine, "s_n", 1);
-    assert_eq!((get(&engine, "q"), get(&engine, "q_n")), (1, 0), "hold after set");
-    set(&mut engine, "r_n", 0);
-    assert_eq!((get(&engine, "q"), get(&engine, "q_n")), (0, 1), "reset");
-    set(&mut engine, "r_n", 1);
-    assert_eq!((get(&engine, "q"), get(&engine, "q_n")), (0, 1), "hold after reset");
-    set(&mut engine, "s_n", 0);
-    set(&mut engine, "r_n", 0);
-    assert_eq!((get(&engine, "q"), get(&engine, "q_n")), (1, 1), "forbidden state");
-    assert_eq!(state(&mut engine)["oscillating"], false);
-}
-
-#[test]
-fn sr_latch_example_with_nor_variant() {
-    let mut engine = compiled(&example("05_sr_latch.phdl"));
-    for (set_value, reset_value, expected) in [(1, 0, 1), (0, 0, 1), (0, 1, 0), (0, 0, 0), (1, 0, 1)] {
-        set(&mut engine, "set", set_value);
-        set(&mut engine, "reset", reset_value);
-        assert_eq!(get(&engine, "q"), expected);
-        assert_eq!(get(&engine, "q_nor"), expected);
-    }
-}
-
-#[test]
-fn gate_level_jk_flipflop_toggles_once_per_clock() {
-    let mut engine = compiled(&example("07_jk_flipflop.phdl"));
-    set(&mut engine, "clr", 1);
-    engine.cycle(1);
-    assert_eq!(get(&engine, "q"), 0);
-    assert_eq!(get(&engine, "count"), 0);
-    set(&mut engine, "clr", 0);
-    set(&mut engine, "j", 1);
-    set(&mut engine, "k", 1);
-    for step in 1..=8u128 {
-        assert!(engine.cycle(1));
-        assert_eq!(get(&engine, "q"), step % 2, "toggle at cycle {step}");
-        assert_eq!(get(&engine, "q_n"), 1 - step % 2);
-        assert_eq!(get(&engine, "count"), step % 16);
-    }
-    set(&mut engine, "k", 0);
-    engine.cycle(1);
-    assert_eq!(get(&engine, "q"), 1, "set");
-    engine.cycle(3);
-    assert_eq!(get(&engine, "q"), 1, "set holds");
-    set(&mut engine, "j", 0);
-    engine.cycle(2);
-    assert_eq!(get(&engine, "q"), 1, "hold");
-    set(&mut engine, "k", 1);
-    engine.cycle(1);
-    assert_eq!(get(&engine, "q"), 0, "reset");
-    assert_eq!(get(&engine, "count"), 15);
-    assert_eq!(state(&mut engine)["oscillating"], false);
-}
-
-#[test]
-fn d_latch_is_transparent_and_flipflop_is_edge_triggered() {
-    let mut engine = compiled(&example("06_d_latch_and_flipflop.phdl"));
-    set(&mut engine, "en", 1);
-    set(&mut engine, "d", 1);
-    assert_eq!(get(&engine, "latch_q"), 1);
-    let before = get(&engine, "ff_q");
-    assert_eq!(before, 0);
-    engine.cycle(1);
-    assert_eq!(get(&engine, "ff_q"), 1);
-    set(&mut engine, "en", 0);
-    set(&mut engine, "d", 0);
-    assert_eq!(get(&engine, "latch_q"), 1, "latch holds while en = 0");
-    assert_eq!(get(&engine, "ff_q"), 1, "flip-flop holds between edges");
-    engine.cycle(1);
-    assert_eq!(get(&engine, "ff_q"), 0);
-    set(&mut engine, "word_in", 0xa);
-    assert_eq!(get(&engine, "word"), 0);
-    engine.cycle(1);
-    assert_eq!(get(&engine, "word"), 0xa);
-}
-
-#[test]
-fn ring_oscillator_is_detected() {
-    let single = "chip Ring(en) -> out:\n    x: Wire\n    x = ~x\n    out = x & en\n";
-    let mut engine = compiled(single);
-    assert_eq!(state(&mut engine)["oscillating"], true);
-    assert!(!engine.cycle(1));
-    let three = "
-chip Ring3(en) -> out:
-    a: Wire
-    b = nand(a, en)
-    c = not_(b)
-    a = not_(c)
-    out = a
-";
-    let mut engine = compiled(three);
-    assert_eq!(state(&mut engine)["oscillating"], false);
-    set(&mut engine, "en", 1);
-    assert_eq!(state(&mut engine)["oscillating"], true);
-    engine.reset();
-    assert_eq!(state(&mut engine)["oscillating"], false);
-}
-
 #[test]
 fn reg_counter_counts_with_enable() {
     let src = "chip Counter(en) -> count[4]:\n    count = reg(count + 1, en=en)\n";
@@ -217,10 +106,8 @@ chip Table(addr[3]) -> (value[8], squares[8]):
 fn clock_input_is_driven_by_cycle_and_not_settable() {
     let src = "
 chip Toggle(clk) -> q:
-    q_n: Wire
-    master = nand(nand(q_n, ~clk), nand(q_n, ~clk))
     q = reg(~q)
-    q_n = ~q
+    seen = q & clk
 ";
     let mut engine = compiled(src);
     let (ok, json) = engine.set_input("clk", 1);
@@ -231,65 +118,58 @@ chip Toggle(clk) -> q:
     assert_eq!(get(&engine, "clk"), 0);
 }
 
-const PULSE_JK: &str = "
-chip SR_Latch(s, r) -> (q, nq):
-    q = not (r or nq)
-    nq = not (s or q)
-
-chip JK_Latch(j, k, c) -> (q, nq):
-    q_in = j and c and nq
-    nq_in = k and c and q
-    q, nq = SR_Latch(q_in, nq_in)
-
-chip Flank(inp) -> (c, out):
-    out = c and inp
-    c = not inp
-
-chip JK_Flip_Flop(j, k, c) -> (q, nq):
-    q, nq = JK_Latch(j, k, Flank(c)[1])
-";
-
-fn pulse(engine: &mut phdl_engine::Engine) {
-    set(engine, "c", 1);
-    set(engine, "c", 0);
-}
-
 #[test]
-fn edge_detector_pulse_drives_jk_latch() {
-    let mut engine = compiled(PULSE_JK);
-    set(&mut engine, "j", 0);
-    set(&mut engine, "k", 1);
-    pulse(&mut engine);
-    assert_eq!((get(&engine, "q"), get(&engine, "nq")), (0, 1), "reset");
-    set(&mut engine, "j", 1);
-    set(&mut engine, "k", 0);
-    pulse(&mut engine);
-    assert_eq!((get(&engine, "q"), get(&engine, "nq")), (1, 0), "set");
-    set(&mut engine, "k", 1);
-    for expected in [0, 1, 0, 1] {
-        pulse(&mut engine);
-        assert_eq!(
-            (get(&engine, "q"), get(&engine, "nq")),
-            (expected, 1 - expected),
-            "toggle"
-        );
+fn sr_flipflop_example_sets_resets_and_holds() {
+    let mut engine = compiled(&example("05_sr_latch.phdl"));
+    for (set_value, reset_value, expected) in [(1, 0, 1), (0, 0, 1), (0, 1, 0), (0, 0, 0), (1, 1, 0), (1, 0, 1)] {
+        set(&mut engine, "set", set_value);
+        set(&mut engine, "reset", reset_value);
+        engine.cycle(1);
+        assert_eq!((get(&engine, "q"), get(&engine, "q_n")), (expected, 1 - expected));
     }
-    set(&mut engine, "c", 1);
-    let before = get(&engine, "q");
-    set(&mut engine, "j", 0);
-    set(&mut engine, "j", 1);
-    assert_eq!(get(&engine, "q"), before, "no change while c stays high");
-    assert_eq!(state(&mut engine)["oscillating"], false);
 }
 
 #[test]
-fn oscillating_flag_clears_once_the_circuit_settles_again() {
-    let mut engine = compiled(PULSE_JK.replace("JK_Latch(j, k, Flank(c)[1])", "JK_Latch(j, k, c)").as_str());
+fn d_flipflop_and_bit_example() {
+    let mut engine = compiled(&example("06_d_latch_and_flipflop.phdl"));
+    set(&mut engine, "d", 1);
+    assert_eq!(get(&engine, "ff_q"), 0, "no change before the clock");
+    engine.cycle(1);
+    assert_eq!((get(&engine, "ff_q"), get(&engine, "bit_q")), (1, 0), "bit holds without load");
+    set(&mut engine, "load", 1);
+    set(&mut engine, "word_in", 0xa);
+    engine.cycle(1);
+    assert_eq!((get(&engine, "bit_q"), get(&engine, "word")), (1, 0xa));
+    set(&mut engine, "load", 0);
+    set(&mut engine, "d", 0);
+    set(&mut engine, "word_in", 0x3);
+    engine.cycle(1);
+    assert_eq!((get(&engine, "ff_q"), get(&engine, "bit_q"), get(&engine, "word")), (0, 1, 0xa));
+}
+
+#[test]
+fn jk_flipflop_example_toggles_once_per_clock() {
+    let mut engine = compiled(&example("07_jk_flipflop.phdl"));
+    set(&mut engine, "clr", 1);
+    engine.cycle(1);
+    assert_eq!((get(&engine, "q"), get(&engine, "count")), (0, 0));
+    set(&mut engine, "clr", 0);
     set(&mut engine, "j", 1);
     set(&mut engine, "k", 1);
-    set(&mut engine, "c", 1);
-    assert_eq!(state(&mut engine)["oscillating"], true, "j = k = c = 1 races");
-    set(&mut engine, "c", 0);
-    assert_eq!(state(&mut engine)["oscillating"], false, "stable again");
-    assert!(engine.cycle(1));
+    for step in 1..=8u128 {
+        engine.cycle(1);
+        assert_eq!(get(&engine, "q"), step % 2, "toggle at cycle {step}");
+        assert_eq!(get(&engine, "q_n"), 1 - step % 2);
+        assert_eq!(get(&engine, "count"), step);
+    }
+    set(&mut engine, "k", 0);
+    engine.cycle(3);
+    assert_eq!(get(&engine, "q"), 1, "set holds");
+    set(&mut engine, "j", 0);
+    engine.cycle(2);
+    assert_eq!(get(&engine, "q"), 1, "hold");
+    set(&mut engine, "k", 1);
+    engine.cycle(1);
+    assert_eq!(get(&engine, "q"), 0, "reset");
+    assert_eq!(get(&engine, "count"), 14);
 }

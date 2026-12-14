@@ -56,10 +56,15 @@ pub extern "C" fn compile_lang(lang: u32, src_ptr: usize, src_len: u32, top_ptr:
     let src = read_str(src_ptr, src_len);
     let top = read_str(top_ptr, top_len);
     let Some(lang) = Lang::from_code(lang) else {
-        set_out(r#"{"ok":false,"errors":[{"line":1,"col":1,"end_col":2,"msg":"unknown language"}],"warnings":[]}"#.to_string());
+        set_out(
+            r#"{"ok":false,"errors":[{"line":1,"col":1,"end_col":2,"msg":"unknown language"}],"warnings":[]}"#
+                .to_string(),
+        );
         return 0;
     };
-    respond(with_engine(|engine| engine.compile_lang(lang, &src, Some(top.as_str()))))
+    respond(with_engine(|engine| {
+        engine.compile_lang(lang, &src, Some(top.as_str()))
+    }))
 }
 
 #[unsafe(no_mangle)]
@@ -68,7 +73,10 @@ pub extern "C" fn translate(from: u32, to: u32, src_ptr: usize, src_len: u32) ->
     match (Lang::from_code(from), Lang::from_code(to)) {
         (Some(from), Some(to)) => respond(translate_json(&src, from, to)),
         _ => {
-            set_out(r#"{"ok":false,"errors":[{"line":1,"col":1,"end_col":2,"msg":"unknown language"}],"warnings":[]}"#.to_string());
+            set_out(
+                r#"{"ok":false,"errors":[{"line":1,"col":1,"end_col":2,"msg":"unknown language"}],"warnings":[]}"#
+                    .to_string(),
+            );
             0
         }
     }
@@ -91,11 +99,6 @@ pub extern "C" fn set_input_bits(name_ptr: usize, name_len: u32, hex_ptr: usize,
 #[unsafe(no_mangle)]
 pub extern "C" fn cycle(count: u32) -> u32 {
     u32::from(with_engine(|engine| engine.cycle(count)))
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn set_gate_delay(on: u32) {
-    with_engine(|engine| engine.set_gate_delay(on != 0));
 }
 
 #[unsafe(no_mangle)]

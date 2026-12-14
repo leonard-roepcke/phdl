@@ -39,7 +39,7 @@ socket.addEventListener('message', (event) => {
 });
 const send = (method, params = {}) => new Promise((done) => { const id = nextId++; pending.set(id, done); socket.send(JSON.stringify({ id, method, params })); });
 const evaluate = async (expression) => (await send('Runtime.evaluate', { expression, returnByValue: true })).result?.result?.value;
-const terminals = () => evaluate(`[...document.querySelectorAll('.terminal')].map((node) => node.dataset.id + '=' + node.querySelector('.terminal-value').textContent.trim()).join(' ') + ' | gate delay ' + (document.querySelector('[data-entry="gate-delay"]')?.getAttribute('aria-checked') ?? '?') + ' | cycle ' + document.querySelector('.meter-value')?.textContent`);
+const terminals = () => evaluate(`[...document.querySelectorAll('.terminal')].map((node) => node.dataset.id + '=' + node.querySelector('.terminal-value').textContent.trim()).join(' ') + ' | cycle ' + document.querySelector('.meter-value')?.textContent`);
 
 function selectorFor(id) {
   return id.startsWith('css:') ? id.slice(4) : `.terminal[data-id="${id}"] .terminal-frame`;

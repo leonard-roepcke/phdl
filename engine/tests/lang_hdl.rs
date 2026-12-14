@@ -222,10 +222,7 @@ const EXAMPLES: &[(&str, usize)] = &[
 
 #[test]
 fn every_example_translates_to_equivalent_hdl() {
-    for (name, steps) in EXAMPLES
-        .iter()
-        .filter(|(name, _)| !common::TIMED_EXAMPLES.contains(name))
-    {
+    for (name, steps) in EXAMPLES {
         let src = example(name);
         let hdl = from_phdl(Lang::Hdl, &src).unwrap_or_else(|err| panic!("{name}: {err:?}"));
         assert_equivalent((Lang::Phdl, &src), (Lang::Hdl, &hdl), *steps);

@@ -567,17 +567,6 @@ body.is-resizing-y * {
   color: var(--text-1);
 }
 
-.sb-osc {
-  display: none;
-  color: var(--warning);
-}
-
-.sb-osc.is-visible {
-  display: inline-flex;
-  gap: 5px;
-  animation: pulse 1.4s ease-in-out infinite;
-}
-
 @media (max-width: 1440px) {
   .topbar {
     grid-template-columns: minmax(0, 1fr) auto auto;

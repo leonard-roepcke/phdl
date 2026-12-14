@@ -1,6 +1,5 @@
 import type { CompileStats } from '../engine/types';
-import { el, icon } from '../util/dom';
-import { ICONS } from './icons';
+import { el } from '../util/dom';
 import { formatCount } from './speed';
 
 export interface Statusbar {
@@ -8,7 +7,6 @@ export interface Statusbar {
   setCursor(line: number, col: number): void;
   setStats(stats: CompileStats | null): void;
   setProblems(errors: number, warnings: number): void;
-  setOscillating(oscillating: boolean): void;
 }
 
 const STAT_FIELDS: [keyof CompileStats, string][] = [
@@ -23,11 +21,10 @@ export function createStatusbar(): Statusbar {
   const cursor = el('span', { class: 'sb-item', text: 'Ln 1, Col 1' });
   const stats = el('div', { class: 'sb-stats' });
   const problems = el('span', { class: 'sb-item sb-problems' });
-  const oscillation = el('span', { class: 'sb-item sb-osc' }, [icon(ICONS.warn), el('span', { text: 'oscillating' })]);
   const root = el('footer', { class: 'statusbar' }, [
     el('div', { class: 'sb-left' }, [problems, cursor]),
     stats,
-    el('div', { class: 'sb-right' }, [oscillation]),
+    el('div', { class: 'sb-right' }),
   ]);
   return {
     root,
@@ -44,6 +41,5 @@ export function createStatusbar(): Statusbar {
         el('span', { class: 'sb-warn-count', text: `▲ ${warnings}` }),
       );
     },
-    setOscillating: (value) => oscillation.classList.toggle('is-visible', value),
   };
 }

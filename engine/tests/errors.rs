@@ -306,3 +306,24 @@ fn garbage_and_truncated_inputs_never_panic() {
         }
     }
 }
+
+#[test]
+fn loop_of_gates_is_an_error_like_in_nand2tetris() {
+    let latch = "chip Top(s, r) -> (q, nq):\n    q = nor(r, nq)\n    nq = nor(s, q)\n";
+    assert_error(latch, 1, 6, "loop of gates through q, nq; feedback must go through reg()");
+    let nested = "chip Ring(en) -> out:\n    x: Wire\n    x = ~(x & en)\n    out = x\n\nchip Top(en) -> y:\n    y = Ring(en)\n";
+    assert_error(nested, 1, 6, "chip 'Ring' has a loop of gates through x");
+}
+
+#[test]
+fn feedback_through_reg_compiles() {
+    let mut engine = phdl_engine::Engine::new();
+    let (ok, json) = engine.compile("chip Top(en) -> q:\n    q = reg(~q, en=en)\n");
+    assert!(ok, "{json}");
+}
+
+#[test]
+fn unused_chip_with_a_gate_loop_is_an_error() {
+    let src = "chip Latch(s, r) -> q:\n    nq: Wire\n    q = nor(r, nq)\n    nq = nor(s, q)\n\nchip Top(a) -> y:\n    y = a\n";
+    assert_error(src, 1, 6, "chip 'Latch' has a loop of gates");
+}

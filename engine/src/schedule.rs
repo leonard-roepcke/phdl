@@ -11,14 +11,6 @@ pub struct SimGate {
 pub enum Step {
     Run { op: Op, start: u32, end: u32 },
     Memory(u32),
-    Group(u32),
-}
-
-#[derive(Clone, Debug, Default)]
-pub struct CycleGroup {
-    pub start: u32,
-    pub end: u32,
-    pub memories: Vec<u32>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -28,9 +20,6 @@ pub struct Schedule {
     pub seconds: Vec<u32>,
     pub thirds: Vec<u32>,
     pub outs: Vec<u32>,
-    pub group_gates: Vec<SimGate>,
-    pub entry_first_gates: Vec<SimGate>,
-    pub groups: Vec<CycleGroup>,
     pub depth: u32,
 }
 
@@ -253,15 +242,34 @@ fn is_cyclic(graph: &Graph, members: &[u32]) -> bool {
     members.len() > 1 || graph.preds(members[0] as usize).contains(&members[0])
 }
 
+pub fn find_loop(
+    gates: &[SimGate],
+    memory_addrs: &[Vec<u32>],
+    memory_outs: &[Vec<u32>],
+    net_count: usize,
+) -> Option<Vec<u32>> {
+    let graph = predecessor_graph(gates, memory_addrs, memory_outs, net_count);
+    let components = Tarjan::run(&graph, gates.len() + memory_addrs.len());
+    let members = components
+        .members
+        .iter()
+        .find(|members| is_cyclic(&graph, members))?;
+    Some(
+        members
+            .iter()
+            .filter_map(|&node| gates.get(node as usize).map(|gate| gate.out))
+            .collect(),
+    )
+}
+
 pub fn build_schedule(
     gates: &[SimGate],
     memory_addrs: &[Vec<u32>],
     memory_outs: &[Vec<u32>],
     net_count: usize,
-) -> (Schedule, usize) {
+) -> Schedule {
     let graph = predecessor_graph(gates, memory_addrs, memory_outs, net_count);
-    let node_count = gates.len() + memory_addrs.len();
-    let components = Tarjan::run(&graph, node_count);
+    let components = Tarjan::run(&graph, gates.len() + memory_addrs.len());
     let mut levels = Vec::with_capacity(components.members.len());
     for component in 0..components.members.len() {
         let level = component_level(&graph, &components, &levels, component);
@@ -270,145 +278,40 @@ pub fn build_schedule(
     let depth = levels.iter().copied().max().map_or(0, |level| level + 1);
     let mut by_level: Vec<Vec<u32>> = vec![Vec::new(); depth as usize];
     for (component, &level) in levels.iter().enumerate() {
-        by_level[level as usize].push(component as u32);
+        by_level[level as usize].extend(&components.members[component]);
     }
-    let mut builder = ScheduleBuilder {
-        gates,
-        graph: &graph,
-        components: &components,
-        visited: vec![false; node_count],
-        schedule: Schedule {
-            depth,
-            ..Schedule::default()
-        },
+    let mut schedule = Schedule {
+        depth,
+        ..Schedule::default()
     };
     for level in &by_level {
-        builder.add_level(level);
+        add_level_inplace(&mut schedule, gates, level);
     }
-    let cyclic = builder.schedule.groups.len();
-    (builder.schedule, cyclic)
+    schedule
 }
 
-struct ScheduleBuilder<'a> {
-    gates: &'a [SimGate],
-    graph: &'a Graph,
-    components: &'a Components,
-    visited: Vec<bool>,
-    schedule: Schedule,
-}
-
-impl ScheduleBuilder<'_> {
-    fn add_level(&mut self, level: &[u32]) {
-        let mut acyclic_gates = Vec::new();
-        let mut memories = Vec::new();
-        let mut cyclic = Vec::new();
-        for &component in level {
-            let members = &self.components.members[component as usize];
-            if is_cyclic(self.graph, members) {
-                cyclic.push(component);
-            } else if (members[0] as usize) < self.gates.len() {
-                acyclic_gates.push(members[0]);
-            } else {
-                memories.push(members[0] - self.gates.len() as u32);
-            }
-        }
-        acyclic_gates.sort_by_key(|&node| self.gates[node as usize].op);
-        self.add_runs(&acyclic_gates);
-        self.schedule.steps.extend(memories.into_iter().map(Step::Memory));
-        for component in cyclic {
-            self.add_group(component);
+fn add_level_inplace(schedule: &mut Schedule, gates: &[SimGate], level: &[u32]) {
+    let (mut level_gates, memories): (Vec<u32>, Vec<u32>) =
+        level.iter().partition(|&&node| (node as usize) < gates.len());
+    level_gates.sort_by_key(|&node| gates[node as usize].op);
+    for node in level_gates {
+        let gate = gates[node as usize];
+        let position = schedule.outs.len() as u32;
+        schedule.firsts.push(gate.ins[0]);
+        schedule.seconds.push(gate.ins[1]);
+        schedule.thirds.push(gate.ins[2]);
+        schedule.outs.push(gate.out);
+        match schedule.steps.last_mut() {
+            Some(Step::Run { op, end, .. }) if *op == gate.op && *end == position => *end += 1,
+            _ => schedule.steps.push(Step::Run {
+                op: gate.op,
+                start: position,
+                end: position + 1,
+            }),
         }
     }
-
-    fn add_runs(&mut self, nodes: &[u32]) {
-        for &node in nodes {
-            let gate = self.gates[node as usize];
-            let position = self.schedule.outs.len() as u32;
-            self.schedule.firsts.push(gate.ins[0]);
-            self.schedule.seconds.push(gate.ins[1]);
-            self.schedule.thirds.push(gate.ins[2]);
-            self.schedule.outs.push(gate.out);
-            match self.schedule.steps.last_mut() {
-                Some(Step::Run { op, end, .. }) if *op == gate.op && *end == position => *end += 1,
-                _ => self.schedule.steps.push(Step::Run {
-                    op: gate.op,
-                    start: position,
-                    end: position + 1,
-                }),
-            }
-        }
-    }
-
-    fn producers_first(&mut self, component: u32) -> Vec<u32> {
-        let mut order = Vec::new();
-        let mut stack: Vec<(u32, usize)> = Vec::new();
-        for &root in &self.components.members[component as usize] {
-            if self.visited[root as usize] {
-                continue;
-            }
-            self.visited[root as usize] = true;
-            stack.push((root, 0));
-            while let Some((node, pos)) = stack.pop() {
-                self.descend_inplace(&mut stack, &mut order, component, (node, pos));
-            }
-        }
-        order
-    }
-
-    fn descend_inplace(
-        &mut self,
-        stack: &mut Vec<(u32, usize)>,
-        order: &mut Vec<u32>,
-        component: u32,
-        frame: (u32, usize),
-    ) {
-        let (node, pos) = frame;
-        let preds = self.graph.preds(node as usize);
-        let Some(&next) = preds.get(pos) else {
-            order.push(node);
-            return;
-        };
-        stack.push((node, pos + 1));
-        if self.components.of_node[next as usize] == component && !self.visited[next as usize] {
-            self.visited[next as usize] = true;
-            stack.push((next, 0));
-        }
-    }
-
-    fn is_entry(&self, component: u32, node: u32) -> bool {
-        let Some(gate) = self.gates.get(node as usize) else {
-            return true;
-        };
-        let internal = self
-            .graph
-            .preds(node as usize)
-            .iter()
-            .filter(|&&pred| self.components.of_node[pred as usize] == component)
-            .count();
-        internal < gate.op.arity()
-    }
-
-    fn add_group(&mut self, component: u32) {
-        let start = self.schedule.group_gates.len() as u32;
-        let mut memories = Vec::new();
-        let order = self.producers_first(component);
-        for &node in &order {
-            match self.gates.get(node as usize) {
-                Some(gate) => self.schedule.group_gates.push(*gate),
-                None => memories.push(node - self.gates.len() as u32),
-            }
-        }
-        let (entries, inner): (Vec<u32>, Vec<u32>) = order
-            .into_iter()
-            .filter(|&node| (node as usize) < self.gates.len())
-            .partition(|&node| self.is_entry(component, node));
-        let gates = self.gates;
-        self.schedule
-            .entry_first_gates
-            .extend(entries.into_iter().chain(inner).map(|node| gates[node as usize]));
-        let end = self.schedule.group_gates.len() as u32;
-        let index = self.schedule.groups.len() as u32;
-        self.schedule.groups.push(CycleGroup { start, end, memories });
-        self.schedule.steps.push(Step::Group(index));
-    }
+    let first_memory = gates.len() as u32;
+    schedule
+        .steps
+        .extend(memories.into_iter().map(|node| Step::Memory(node - first_memory)));
 }

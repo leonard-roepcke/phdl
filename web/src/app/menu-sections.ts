@@ -7,7 +7,6 @@ const GITHUB_URL = 'https://github.com/leonard-roepcke/phdl';
 export interface MenuActions {
   togglePane(pane: PaneName): void;
   toggleLargeTerminals(): void;
-  toggleGateDelay(): void;
   benchmark(): void;
   toggleVim(): void;
   toggleVisual(): void;
@@ -34,7 +33,6 @@ function simulationSection(actions: MenuActions): MenuSection {
   return {
     title: 'Simulation',
     entries: [
-      { kind: 'toggle', id: 'gate-delay', label: 'Gate delay', markup: ICONS.gateDelay, title: 'Each tick moves signals one gate forward', toggle: actions.toggleGateDelay },
       { kind: 'action', id: 'benchmark', label: 'Benchmark', markup: ICONS.bolt, title: 'Measure raw simulation speed', run: actions.benchmark },
     ],
   };

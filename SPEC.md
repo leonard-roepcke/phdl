@@ -60,11 +60,12 @@ chip Add[N=8](a[N], b[N], cin) -> (sum[N], cout):
   drive bits. Each wire bit may be driven exactly once (error otherwise).
   Undriven output bits are an error; undriven declared wire bits are a warning and read 0.
 - Input ports are read-only buses.
-- Wires can be read before they are driven → this is how feedback is written:
+- Wires can be read before they are driven → this is how feedback is written.
+  Like Nand2Tetris HDL, every feedback path must go through `reg()` (the DFF);
+  a loop made only of gates is a compile error at the chip that contains it:
 ```python
-chip SRLatch(s_n, r_n) -> (q, q_n):
-    q = nand(s_n, q_n)
-    q_n = nand(r_n, q)
+chip Bit(d, load) -> q:
+    q = reg(d if load else q)
 ```
 - Integer literals are "unsized" and take the width of the other operand / the
   target; standalone they get the minimal width (≥1). Out-of-range → error.
@@ -123,8 +124,8 @@ chip Counter(en) -> count[4]:
   Optionally `rom(addr, "program_name")` is NOT needed — keep lists only.
 - `rom(addr, data, width=W)`: `width` is optional (default: minimal width of the largest
   value). `data` is any list/tuple of compile-time ints (e.g. built in a `for` loop).
-- Gate-level storage (SR latches, D latches, master-slave JK flip-flops built from
-  `nand`) works through combinational feedback, see simulation.
+- Storage is always built from `reg()`; there is no gate-level storage (no latches
+  made of gates), exactly as in Nand2Tetris HDL.
 
 ### 1.6 Clock
 - The simulator has a global clock. Top-level input ports named `clk` or `clock`
@@ -166,32 +167,12 @@ elaborated too (in a scratch context), so errors in unused chips are still repor
   NOT, NOR, XNOR, BUF, CONST0/1), plus multi-bit blocks REG (per bit is fine),
   RAM, ROM. Keep a hierarchy tree for the UI (see API).
 - Zero-delay, two-valued (0/1) logic. Build gate dependency graph (REG outputs and
-  clocked RAM state are sources; RAM/ROM read is combinational). Tarjan SCCs,
-  topological order. Acyclic gates are evaluated once in levelized order per settle.
-  Each cyclic SCC is iterated (in a fixed order) until stable; if not stable
-  after 2*size+8 iterations → mark `oscillating` (reported in state) and stop.
-  Implementation: the fixed order inside an SCC is a producers-first DFS order and
-  gates are updated in place (Gauss–Seidel), which resolves symmetric start states of
-  latches deterministically. Acyclic gates are sorted by level then by op, and run in
-  tight per-op loops. The netlist is constant-folded during elaboration and wires/aliases
-  are collapsed, so stats count real gates. A settle is skipped when no input, register,
-  RAM word or used clock net changed (`dirty` flag).
-- Timed settle: a design with cyclic SCCs (gate-level latches) is settled event-driven
-  after power-up, so short pulses (glitches) reach the latches: an edge detector like
-  `out = inp & ~inp` pulses for one step. Each step, acyclic gates read the previous
-  step's values (unit delay); each changed SCC runs one Gauss–Seidel sweep in which gates
-  with an input from outside the SCC come first, so a pulse enters a loop once per step.
-  Power-up and designs without cyclic SCCs use the zero-delay levelized settle (same
-  result, no glitches). Not stable after 2*nodes+64 steps → `oscillating`.
-- Gate delay mode (`set_gate_delay(on)`, toggle in the top bar): inputs no longer settle
-  instantly; each `cycle()` tick evaluates every gate once from the previous values
-  (one gate delay). A tick on a quiet circuit advances the clock by one edge instead
-  (rising: registers/RAM update). The cycle counter counts ticks; oscillators just run.
-  Turning it off settles the circuit.
-  Metastability: if a feedback loop (SCC) keeps changing for more than size+2 ticks while
-  none of its outside inputs change, it is treated as metastable and resolved with a
-  Gauss–Seidel settle (like a real latch falling to one side). Loops that cannot settle
-  (odd number of inversions, e.g. a ring oscillator) keep oscillating.
+  clocked RAM state are sources; RAM/ROM read is combinational). Tarjan SCCs; any
+  cyclic SCC is a compile error (see 1.3). Gates are evaluated once in levelized
+  order per settle, sorted by level then by op, in tight per-op loops. The netlist is
+  constant-folded during elaboration and wires/aliases are collapsed, so stats count
+  real gates. A settle is skipped when no input, register, RAM word or used clock net
+  changed (`dirty` flag).
 - Make it fast: flat `Vec<u8>` or bit-packed values, gates in a compact struct-of-
   arrays sorted by level, no allocation in the hot loop. Optional optimization:
   only re-settle when an input changed. Target: ≥ 1M gate-evals… ideally > 100M
@@ -212,7 +193,7 @@ dealloc(ptr: *mut u8, len: u32)
 compile(src_ptr, src_len) -> u32            // 1 ok, 0 error; result JSON in out buffer
 set_input(name_ptr, name_len, value_lo: u32, value_hi: u32) -> u32   // up to 64-bit values
 set_input_bits(name_ptr, name_len, hex_ptr, hex_len) -> u32         // any width, hex string
-cycle(n: u32) -> u32                        // run n clock cycles, returns 1 / 0 (oscillation)
+cycle(n: u32) -> u32                        // run n clock cycles, returns 1 / 0 (nothing compiled)
 reset() -> void                             // regs to init, ram cleared, inputs 0, history cleared
 state() -> u32                              // writes state JSON to out buffer
 view(path_ptr, path_len) -> u32             // schematic JSON for one hierarchy node
@@ -226,7 +207,7 @@ Pointer arguments are plain wasm32 `i32` addresses.
 - `set_input` / `set_input_bits`: the value is masked to the port width (hex may have a
   `0x` prefix and `_` separators). Success → 1 and `{"ok":true}`; unknown input, the
   clock input, invalid hex or nothing compiled → 0 and `{"ok":false,"error":"..."}`.
-- `cycle` returns 0 when the design is oscillating (or nothing is compiled).
+- `cycle` returns 0 when nothing is compiled.
 - `view` with an unknown path → 0 and `{"ok":false,"error":"..."}`.
 - A failed `compile` keeps the previously compiled design loaded (state/view/cycle keep
   working on it).
@@ -258,7 +239,7 @@ that chip, message prefixed with the instance path, e.g. `in Cpu/Alu_0: ...`.
 
 ### state
 ```json
-{"cycle":12,"oscillating":false,
+{"cycle":12,
  "values":{"a":"0x0f","sum":"0x10", ...},   // all traced signals, hex, lowercase, zero-padded to width
  "settle_iters":3}
 ```

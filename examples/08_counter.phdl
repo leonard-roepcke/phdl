@@ -1,7 +1,6 @@
 # 08 · Counters with registers
 #
-# Building flip-flops from gates (examples 05-07) is great for learning, but
-# for bigger designs phdl has a built-in register:
+# Examples 05-07 built flip-flops from reg(). Its full form is:
 #
 #     reg(d, init=0, en=1)
 #

@@ -103,7 +103,6 @@ export class MockEngine implements EngineCore {
   private cycleCount = 0;
   private samples: HistorySample[] = [];
   private sampleBase = 0;
-  gateDelay = false;
 
   compile(source: string): CompileResult {
     const problem = findUnbalanced(source);
@@ -117,7 +116,7 @@ export class MockEngine implements EngineCore {
       inputs: SIGNALS.filter((signal) => signal.kind === 'input').map(({ name, width }) => port(name, width)),
       outputs: SIGNALS.filter((signal) => signal.kind === 'output').map(({ name, width }) => port(name, width)),
       signals: SIGNALS,
-      stats: { gates: 61, regs: 8, mem_bits: 0, nets: 94, depth: 11, instances: 9, cyclic_sccs: 0 },
+      stats: { gates: 61, regs: 8, mem_bits: 0, nets: 94, depth: 11, instances: 9 },
       warnings: [],
     };
   }
@@ -159,7 +158,7 @@ export class MockEngine implements EngineCore {
   }
 
   state(): SimState {
-    return { cycle: this.cycleCount, oscillating: false, values: this.signalValues(), settle_iters: 2 };
+    return { cycle: this.cycleCount, values: this.signalValues(), settle_iters: 2 };
   }
 
   view(path: string): SchematicView | null {
@@ -184,10 +183,6 @@ export class MockEngine implements EngineCore {
   bench(cycles: number): { cycles: number; gate_evals: number } {
     this.cycle(cycles);
     return { cycles, gate_evals: cycles * 61 };
-  }
-
-  setGateDelay(on: boolean): void {
-    this.gateDelay = on;
   }
 
   private signalValues(): Record<string, string> {

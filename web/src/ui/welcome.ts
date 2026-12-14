@@ -13,7 +13,7 @@ chip Counter(en) -> count[16]:
     count = reg(count + 1, en=en)`;
 
 const FEATURES: [string, string, string][] = [
-  [ICONS.chip, 'Write', 'Python-style chips with generics, loops and feedback. Everything lowers to NAND-level gates.'],
+  [ICONS.chip, 'Write', 'Python-style chips with generics, loops and registers. Everything lowers to NAND-level gates.'],
   [ICONS.layers, 'See', 'A live schematic for every level of the hierarchy. Wires glow as signals flip.'],
   [ICONS.bolt, 'Run', 'A levelized WebAssembly simulator runs your CPU at millions of cycles per second.'],
 ];

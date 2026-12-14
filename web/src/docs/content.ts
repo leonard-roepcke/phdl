@@ -70,10 +70,11 @@ export const DOC_SECTIONS: DocSection[] = [
   {
     id: 'wires',
     title: 'Wires & feedback',
-    lead: 'Variables are rebound; wires are driven — which is how feedback loops are written.',
+    lead: 'Variables are rebound; wires are driven. Feedback always goes through a register.',
     blocks: [
       { type: 'text', html: 'Output ports and names declared with <code>x: Wire[8]</code> are wires. Each wire bit is driven exactly once, but can be read before it is driven.' },
-      { type: 'code', runnable: true, code: 'chip SRLatch(s_n, r_n) -> (q, q_n):\n    q = nand(s_n, q_n)\n    q_n = nand(r_n, q)' },
+      { type: 'text', html: 'Like in Nand2Tetris, a loop must pass through <code>reg()</code>, which plays the role of the DFF. A loop made only of gates is a compile error.' },
+      { type: 'code', runnable: true, code: 'chip Toggle(en) -> q:\n    q = reg(~q, en=en)' },
       { type: 'text', html: 'Bits can be driven separately: <code>out[0] = a</code>, <code>out[2:6] = b</code>. Undriven declared wires read 0 and produce a warning.' },
     ],
   },
@@ -96,7 +97,7 @@ export const DOC_SECTIONS: DocSection[] = [
     title: 'Simulation',
     lead: 'Zero-delay, two-valued logic compiled to a levelized netlist in WebAssembly.',
     blocks: [
-      { type: 'text', html: 'One <b>cycle</b> samples every register, raises the clock, applies writes, settles, then lowers the clock and settles again. Combinational loops are iterated until stable; a loop that never settles is reported as <b>oscillating</b>.' },
+      { type: 'text', html: 'One <b>cycle</b> samples every register, raises the clock, applies writes, settles, then lowers the clock and settles again. Combinational loops do not exist: every feedback path goes through <code>reg()</code>, so each settle is a single pass.' },
       { type: 'text', html: 'The waveform records every top-level port and named signal after each cycle and each input change, up to 10,000 samples.' },
     ],
   },

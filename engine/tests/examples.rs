@@ -28,7 +28,7 @@ fn all_examples_compile_cleanly_and_simulate() {
         let result: serde_json::Value = serde_json::from_str(&json).unwrap();
         assert_eq!(result["top"], top, "{file}");
         assert_eq!(result["warnings"].as_array().unwrap().len(), 0, "{file}: {json}");
-        assert!(engine.cycle(20), "{file} oscillates");
+        assert!(engine.cycle(20));
         let (ok, _) = engine.view("");
         assert!(ok);
     }

@@ -32,7 +32,6 @@ pub struct Session {
 #[derive(Default)]
 pub struct Engine {
     pub session: Option<Session>,
-    gate_delay: bool,
 }
 
 fn error_json(msg: &str) -> String {
@@ -134,7 +133,7 @@ impl Session {
             "signals": signals,
             "stats": {
                 "gates": stats.gates, "regs": stats.regs, "mem_bits": stats.mem_bits, "nets": stats.nets,
-                "depth": stats.depth, "instances": self.design.instances.len(), "cyclic_sccs": stats.cyclic_sccs,
+                "depth": stats.depth, "instances": self.design.instances.len(),
             },
             "warnings": warnings,
         })
@@ -163,19 +162,17 @@ impl Session {
         }
         json!({
             "cycle": self.sim.cycle_count,
-            "oscillating": self.sim.oscillating,
             "values": values,
             "settle_iters": self.sim.settle_iters,
         })
         .to_string()
     }
 
-    fn run_cycles(&mut self, count: u32) -> bool {
+    fn run_cycles(&mut self, count: u32) {
         for _ in 0..count {
             self.sim.cycle();
             self.record();
         }
-        !self.sim.oscillating
     }
 }
 
@@ -253,9 +250,12 @@ impl Engine {
     fn compile_mapped(&mut self, src: &str, map: Option<&Translation>) -> (bool, String) {
         match compile_design(src) {
             Ok((elaborated, mut chips)) => {
-                let mut session = Session::new(elaborated.design);
-                session.sim.set_gate_delay(self.gate_delay);
-                let warnings: Vec<Diag> = elaborated.warnings.into_iter().map(|diag| remap_opt(diag, map)).collect();
+                let session = Session::new(elaborated.design);
+                let warnings: Vec<Diag> = elaborated
+                    .warnings
+                    .into_iter()
+                    .map(|diag| remap_opt(diag, map))
+                    .collect();
                 if let Some(map) = map {
                     remap_chip_lines(&mut chips, map);
                 }
@@ -291,14 +291,9 @@ impl Engine {
     }
 
     pub fn cycle(&mut self, count: u32) -> bool {
-        self.with_session(false, |session| session.run_cycles(count))
-    }
-
-    pub fn set_gate_delay(&mut self, on: bool) {
-        self.gate_delay = on;
-        self.with_session((), |session| {
-            session.sim.set_gate_delay(on);
-            session.record();
+        self.with_session(false, |session| {
+            session.run_cycles(count);
+            true
         })
     }
 

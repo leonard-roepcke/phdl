@@ -1,6 +1,5 @@
 pub mod graph;
 pub mod hdl;
-pub mod timing;
 pub mod vhdl;
 
 use crate::error::{Diag, Res, Span};

@@ -1,34 +1,26 @@
-# 06 · D latch and edge-triggered D flip-flop (gate level)
+# 06 · D flip-flop and the Bit register
 #
-# A D latch is an SR latch with a gate in front: while `en` is 1 the output
-# follows `d` ("transparent"); when `en` drops to 0 it keeps the last value.
-
-chip DLatch(d, en) -> (q, q_n):
-    s_n = nand(d, en)
-    r_n = nand(~d, en)
-    q = nand(s_n, q_n)
-    q_n = nand(r_n, q)
-
-# Two latches in series that are enabled on opposite clock phases form a
-# master-slave flip-flop. The master is transparent while clk = 0, the slave
-# while clk = 1, so the output only changes at the rising edge of clk.
+# reg(d) is the D flip-flop (DFF in Nand2Tetris): after every clock step its
+# output is the value its input had during the previous cycle.
 #
-# A top-level input called `clk` is the global clock: the Step button runs one
-# full clock cycle (0 -> 1 -> 0). Sub-chips receive it as a normal input.
-chip DFlipFlop(d, clk) -> (q, q_n):
-    master = DLatch(d, ~clk)
-    q, q_n = DLatch(master.q, clk)
+# A Bit only takes a new value when `load` is 1, otherwise it keeps its own
+# output. This is the Nand2Tetris Bit chip: a mux in front of a DFF.
 
-# A 4-bit register: one flip-flop per bit, all sharing the clock.
-chip Register4(d[4], clk) -> q[4]:
-    for i in range(4):
-        q[i], _ = DFlipFlop(d[i], clk)
+chip DFlipFlop(d) -> q:
+    q = reg(d)
+
+chip Bit(d, load) -> q:
+    q = reg(d if load else q)
+
+# reg(d, en=load) is the same Bit in one line.
+chip Register4(d[4], load) -> q[4]:
+    q = reg(d, en=load)
 
 # Top chip. Change d while stepping the clock:
-#   latch_q follows d immediately whenever `en` is 1,
-#   ff_q only changes on a clock step,
-#   word is a 4-bit register (clocked like ff_q).
-chip FlipFlopDemo(d, en, word_in[4], clk) -> (latch_q, ff_q, word[4]):
-    latch_q, _ = DLatch(d, en)
-    ff_q, _ = DFlipFlop(d, clk)
-    word = Register4(word_in, clk)
+#   ff_q copies d at every step,
+#   bit_q only copies d when load is 1,
+#   word is a 4-bit register that loads word_in when load is 1.
+chip FlipFlopDemo(d, load, word_in[4]) -> (ff_q, bit_q, word[4]):
+    ff_q = DFlipFlop(d)
+    bit_q = Bit(d, load)
+    word = Register4(word_in, load)

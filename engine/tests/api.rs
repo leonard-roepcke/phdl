@@ -34,7 +34,7 @@ fn compile_result_shape() {
             .iter()
             .any(|signal| signal["name"] == "decade" && signal["kind"] == "output")
     );
-    for key in ["gates", "regs", "mem_bits", "nets", "depth", "instances", "cyclic_sccs"] {
+    for key in ["gates", "regs", "mem_bits", "nets", "depth", "instances"] {
         assert!(result["stats"][key].is_u64(), "stats.{key}");
     }
     assert_eq!(result["stats"]["regs"], 17);
@@ -93,7 +93,6 @@ fn state_and_inputs() {
     assert!(ok);
     let state = json(&engine.state());
     assert_eq!(state["cycle"], 0);
-    assert_eq!(state["oscillating"], false);
     assert_eq!(state["values"]["a"], "0x0f");
     assert_eq!(state["values"]["y"], "0x10");
     assert!(state["settle_iters"].is_u64());

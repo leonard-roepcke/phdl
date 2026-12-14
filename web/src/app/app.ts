@@ -12,7 +12,7 @@ import { toast } from '../ui/toast';
 import { DEFAULT_SPEED_INDEX, SPEED_STEPS, formatCount, formatHz, speedLabel } from '../ui/speed';
 import { createShell, type Shell } from './shell';
 import { DEFAULT_EXAMPLE, EXAMPLES, type Example } from './examples';
-import { hasSeenWelcome, loadGateDelay, loadLargeTerminals, loadPanes, loadVim, loadVisual, markWelcomeSeen, saveGateDelay, saveLargeTerminals, savePanes, saveVim, saveVisual } from './storage';
+import { hasSeenWelcome, loadLargeTerminals, loadPanes, loadVim, loadVisual, markWelcomeSeen, saveLargeTerminals, savePanes, saveVim, saveVisual } from './storage';
 import { createAppMenu, type AppMenu } from '../ui/app-menu';
 import { menuSections, paneEntryId } from './menu-sections';
 import { PANE_NAMES, withPaneToggled, type PaneName, type PaneVisibility } from './pane-visibility';
@@ -61,13 +61,11 @@ export class App {
   private speed: RunSpeed = SPEED_STEPS[DEFAULT_SPEED_INDEX];
   private compileTimer: ReturnType<typeof setTimeout> | null = null;
   private compileSeq = 0;
-  private oscillating = false;
   private readonly files: ProjectController;
   private readonly chipChoice = new Map<string, string>();
   private readonly tabs: EditorTabs;
   private vimEnabled = loadVim();
   private visualEnabled = loadVisual();
-  private gateDelay = loadGateDelay();
   private largeTerminals = loadLargeTerminals();
   private panes: PaneVisibility = loadPanes();
   private benchBusy = false;
@@ -84,7 +82,6 @@ export class App {
     this.menu = createAppMenu(menuSections({
       togglePane: (pane) => this.togglePane(pane),
       toggleLargeTerminals: () => this.setLargeTerminals(!this.largeTerminals),
-      toggleGateDelay: () => this.setGateDelay(!this.gateDelay),
       benchmark: () => void this.benchmark(),
       toggleVim: () => this.setVim(!this.vimEnabled),
       toggleVisual: () => this.setVisual(!this.visualEnabled),
@@ -149,7 +146,6 @@ export class App {
     });
     this.setVim(this.vimEnabled);
     this.setVisual(this.visualEnabled);
-    this.menu.setChecked('gate-delay', this.gateDelay);
     this.setLargeTerminals(this.largeTerminals);
     this.setPanes(this.panes);
     bindPaneNavigation([
@@ -169,7 +165,6 @@ export class App {
     const { engine, reason } = await startEngine(WASM_URL);
     this.engine = engine;
     engine.onTick((event) => this.onTick(event));
-    await engine.setGateDelay(this.gateDelay);
     const label = engine.kind === 'wasm' ? 'WASM' : 'DEMO';
     const detail = engine.kind === 'wasm' ? 'Rust engine compiled to WebAssembly' : `Demo engine with canned data (${reason ?? 'no wasm'})`;
     this.topbar.setEngine(label, detail);
@@ -295,9 +290,7 @@ export class App {
       return;
     }
     this.topbar.setStatus('busy', 'Running tests…');
-    await engine.setGateDelay(false);
     const outcome = await runSuite(engine, { lang: LANG_CODE[suite.design ? 'phdl' : lang], source: designSource }, suite);
-    await engine.setGateDelay(this.gateDelay);
     if (seq !== this.compileSeq) return;
     this.showTestResults(outcome);
   }
@@ -388,7 +381,6 @@ export class App {
     this.syncVisual();
     this.schematic.setSettableInputs(result.inputs.filter((port) => port.name !== result.clock));
     this.waveform.clear();
-    this.setOscillating(false);
     this.engine?.watch(this.schematic.currentPath);
   }
 
@@ -397,14 +389,6 @@ export class App {
     this.showRate(event.hz);
     if (event.view || this.design) this.schematic.setView(event.view);
     if (event.history) this.waveform.append(event.history);
-    if (this.running && !event.running && event.state.oscillating) this.setRunning(false);
-    this.setOscillating(event.state.oscillating);
-  }
-
-  private setOscillating(oscillating: boolean): void {
-    if (oscillating && !this.oscillating) toast('Circuit is oscillating', 'warning', 'A combinational loop did not settle. The simulation was paused.');
-    this.oscillating = oscillating;
-    this.statusbar.setOscillating(oscillating);
   }
 
   private setRunning(running: boolean): void {
@@ -438,13 +422,6 @@ export class App {
     if (this.running) this.engine?.run(speed);
   }
 
-  private setGateDelay(enabled: boolean): void {
-    this.gateDelay = enabled;
-    saveGateDelay(enabled);
-    this.menu.setChecked('gate-delay', enabled);
-    void this.engine?.setGateDelay(enabled);
-  }
-
   private togglePane(pane: PaneName): void {
     const next = withPaneToggled(this.panes, pane);
     if (next === this.panes) toast('One pane stays visible', 'info', 'Show another pane before hiding this one.');
@@ -470,7 +447,6 @@ export class App {
     if (this.running) this.toggleRun();
     this.waveform.clear();
     await this.engine.reset();
-    this.setOscillating(false);
     toast('Simulation reset', 'info');
   }
 

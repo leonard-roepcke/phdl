@@ -70,6 +70,11 @@ export function createTopbar(fileSlot: HTMLElement, menuSlot: HTMLElement, callb
     el('div', { class: 'topbar-right' }, [
       engineBadge,
       menuSlot,
+      el('label', {
+        class: 'mn-theme-toggle',
+        title: 'Light / dark',
+        html: '<input type="checkbox" data-mn-theme-toggle aria-label="Dark mode"><span class="mn-theme-toggle__track"></span>',
+      }),
     ]),
   ]);
   return {

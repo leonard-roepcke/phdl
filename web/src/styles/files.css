@@ -7,8 +7,8 @@
   min-width: 0;
   padding: 0 3px 0 10px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.02);
+  border: var(--mn-border) solid var(--border);
+  background: color-mix(in srgb, var(--mn-ink) 2%, transparent);
   transition: border-color 0.15s, background 0.15s;
 }
 
@@ -16,7 +16,7 @@
 .file-switcher.is-open,
 .file-switcher:focus-within {
   border-color: var(--border-strong);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--hover);
 }
 
 .file-glyph {
@@ -39,7 +39,7 @@
 }
 
 .file-name:hover {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--hover);
   cursor: text;
 }
 
@@ -48,7 +48,7 @@
   height: 24px;
   padding: 0 6px;
   border-radius: 5px;
-  border: 1px solid var(--border-focus);
+  border: var(--mn-border) solid var(--border-focus);
   background: var(--bg-1);
   color: var(--text-0);
   font: inherit;
@@ -77,7 +77,7 @@
   height: 6px;
   border-radius: 50%;
   background: currentColor;
-  transition: background 0.2s, box-shadow 0.2s;
+  transition: background 0.2s;
 }
 
 .save-state.is-saved {
@@ -86,7 +86,6 @@
 
 .save-state.is-saved::before {
   background: var(--signal);
-  box-shadow: 0 0 6px var(--signal-glow);
 }
 
 .save-state.is-saving::before {
@@ -122,7 +121,7 @@
 }
 
 .file-trigger:hover {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--hover);
   color: var(--text-0);
 }
 
@@ -226,18 +225,17 @@
 }
 
 .button.bordered {
-  border: 1px solid var(--border-strong);
+  border: var(--mn-border) solid var(--border-strong);
 }
 
 .button.danger {
-  color: #fff;
+  color: var(--mn-on-status);
   font-weight: 600;
-  background: linear-gradient(180deg, #ff7a86, #e2475a);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16) inset, 0 8px 24px -8px rgba(255, 95, 109, 0.5);
+  background: var(--danger);
 }
 
 .button.danger:hover {
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.26) inset, 0 10px 30px -6px rgba(255, 95, 109, 0.6);
+  background: color-mix(in srgb, var(--danger) 88%, var(--mn-ink));
 }
 
 .browser-card {
@@ -248,7 +246,7 @@
   margin-left: 2px;
   padding: 1px 8px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.05);
+  background: color-mix(in srgb, var(--mn-ink) 5%, transparent);
   font-size: 11px;
   font-weight: 500;
   color: var(--text-3);
@@ -280,7 +278,7 @@
   height: 32px;
   padding: 0 12px 0 33px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border-strong);
+  border: var(--mn-border) solid var(--border-strong);
   background: var(--bg-1);
   color: var(--text-0);
   font: inherit;
@@ -311,26 +309,18 @@
   border: 1px solid transparent;
   cursor: pointer;
   outline: none;
-  animation: row-in 0.25s var(--ease) backwards;
   transition: background 0.12s, border-color 0.12s;
 }
 
 .browser-row:hover,
 .browser-row:focus-visible {
-  background: rgba(255, 255, 255, 0.035);
+  background: var(--hover);
   border-color: var(--border);
 }
 
 .browser-row.is-current {
   background: var(--accent-soft);
-  border-color: rgba(124, 140, 255, 0.22);
-}
-
-@keyframes row-in {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
+  border-color: color-mix(in srgb, var(--accent) 25%, transparent);
 }
 
 .browser-glyph {
@@ -341,8 +331,8 @@
   width: 32px;
   height: 32px;
   border-radius: 8px;
-  background: linear-gradient(180deg, rgba(124, 140, 255, 0.16), rgba(124, 140, 255, 0.05));
-  border: 1px solid rgba(124, 140, 255, 0.2);
+  background: var(--accent-soft);
+  border: var(--mn-border) solid color-mix(in srgb, var(--accent) 20%, transparent);
   color: var(--accent-strong);
 }
 
@@ -373,7 +363,7 @@
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--accent-strong);
-  background: rgba(124, 140, 255, 0.16);
+  background: var(--accent-soft);
 }
 
 .browser-meta {
@@ -410,7 +400,7 @@
 }
 
 .row-action:hover {
-  background: rgba(255, 255, 255, 0.07);
+  background: var(--hover);
   color: var(--text-0);
 }
 
@@ -489,9 +479,8 @@
   align-items: center;
   justify-content: center;
   border-radius: 12px;
-  border: 1.5px dashed rgba(124, 140, 255, 0.6);
-  background: rgba(11, 13, 22, 0.82);
-  backdrop-filter: blur(4px);
+  border: 1.5px dashed color-mix(in srgb, var(--accent) 60%, transparent);
+  background: var(--surface-1);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.15s var(--ease);
@@ -545,17 +534,15 @@
   min-height: 132px;
   padding: 13px 14px 12px;
   border-radius: 12px;
-  border: 1px solid var(--border);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.01));
+  border: var(--mn-border) solid var(--border);
+  background: var(--surface-1);
   text-align: left;
-  transition: border-color 0.15s, background 0.15s, transform 0.2s var(--ease), box-shadow 0.2s var(--ease);
+  transition: border-color 0.15s, background 0.15s;
 }
 
 .example-card:hover {
-  border-color: rgba(124, 140, 255, 0.35);
-  background: linear-gradient(180deg, rgba(124, 140, 255, 0.09), rgba(124, 140, 255, 0.02));
-  transform: translateY(-2px);
-  box-shadow: 0 12px 30px -14px var(--accent-glow);
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+  background: var(--hover);
 }
 
 .example-top {
@@ -607,7 +594,7 @@
 
 .docs-nav-item.is-examples {
   margin-top: 8px;
-  border-top: 1px solid var(--border);
+  border-top: var(--mn-border) solid var(--border);
   border-radius: 0 0 6px 6px;
   padding-top: 10px;
 }
@@ -618,7 +605,7 @@
   font-size: 10px;
   font-weight: 600;
   color: var(--text-3);
-  background: rgba(255, 255, 255, 0.04);
+  background: color-mix(in srgb, var(--mn-ink) 4%, transparent);
 }
 
 .project-file.is-empty .menu-row-label {

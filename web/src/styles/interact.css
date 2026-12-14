@@ -3,23 +3,21 @@
 }
 
 .terminal.is-settable .terminal-frame {
-  transition: stroke 0.2s, fill 0.2s, filter 0.2s;
+  transition: stroke 0.2s, fill 0.2s;
 }
 
 .terminal.is-settable:hover .terminal-frame {
-  stroke: rgba(149, 162, 255, 0.95);
-  fill: #1a1f30;
-  filter: drop-shadow(0 0 6px rgba(124, 140, 255, 0.45));
+  stroke: var(--accent);
+  fill: color-mix(in srgb, var(--accent) 12%, var(--mn-surface));
 }
 
 .terminal.is-settable.is-high:hover .terminal-frame {
-  stroke: rgba(62, 230, 168, 0.95);
-  fill: #142821;
-  filter: drop-shadow(0 0 6px rgba(62, 230, 168, 0.45));
+  stroke: var(--signal);
+  fill: color-mix(in srgb, var(--signal) 12%, var(--mn-surface));
 }
 
 .terminal.is-settable:active .terminal-frame {
-  fill: #20263a;
+  fill: color-mix(in srgb, var(--accent) 22%, var(--mn-surface));
 }
 
 .terminal.is-settable:hover .terminal-value {
@@ -45,9 +43,8 @@
   min-width: 220px;
   padding: 10px 12px 12px;
   border-radius: 12px;
-  border: 1px solid var(--border-strong);
-  background: rgba(20, 24, 33, 0.97);
-  backdrop-filter: blur(14px);
+  border: var(--mn-border) solid var(--border-strong);
+  background: var(--surface-1);
   box-shadow: var(--shadow-lg);
   opacity: 0;
   transition: opacity 0.14s var(--ease);
@@ -134,12 +131,12 @@
 
 .editor-tab:hover {
   color: var(--text-1);
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--hover);
 }
 
 .editor-tab.is-active {
   color: var(--text-0);
-  background: rgba(255, 255, 255, 0.05);
+  background: color-mix(in srgb, var(--mn-ink) 6%, transparent);
   border-color: var(--border);
 }
 
@@ -184,14 +181,13 @@
   font-weight: 600;
   font-size: 12px;
   white-space: nowrap;
-  color: #06130e;
-  background: linear-gradient(180deg, #5af0b9, #2fd398);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.2) inset, 0 4px 14px -6px rgba(62, 230, 168, 0.55);
-  transition: transform 0.15s var(--ease), box-shadow 0.2s;
+  color: var(--on-accent);
+  background: var(--accent);
+  transition: transform 0.15s var(--ease), background 0.15s;
 }
 
 .run-file:hover {
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.3) inset, 0 6px 20px -4px rgba(62, 230, 168, 0.65);
+  background: var(--accent-strong);
 }
 
 .run-file:active {
@@ -202,8 +198,8 @@
   height: 18px;
   padding: 0 5px;
   font-size: 10px;
-  color: #0b2a1f;
-  background: rgba(255, 255, 255, 0.35);
+  color: var(--on-accent);
+  background: color-mix(in srgb, var(--on-accent) 22%, transparent);
   border: none;
   box-shadow: none;
 }
@@ -216,7 +212,7 @@
   font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.06em;
-  color: #0b0d12;
+  color: var(--on-accent);
   background: var(--accent);
 }
 
@@ -225,10 +221,12 @@
 }
 
 .vim-mode.is-insert {
+  color: var(--mn-on-status);
   background: var(--signal);
 }
 
 .vim-mode.is-visual {
+  color: var(--mn-on-status);
   background: var(--warning);
 }
 
@@ -248,7 +246,7 @@
 }
 
 .chip-home:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--hover);
 }
 
 .chip-select {
@@ -277,7 +275,7 @@
 }
 
 .pane-focus {
-  box-shadow: 0 0 0 1px rgba(124, 140, 255, 0.55), 0 0 0 4px rgba(124, 140, 255, 0.12);
+  box-shadow: 0 0 0 1px var(--border-focus), 0 0 0 4px var(--accent-soft);
 }
 
 @media (max-width: 1100px) {
@@ -320,11 +318,10 @@
   width: fit-content;
   max-width: calc(100% - 240px);
   padding: 3px;
-  border: 1px solid var(--border);
+  border: var(--mn-border) solid var(--border);
   border-radius: 10px;
-  background: rgba(15, 18, 24, 0.88);
-  backdrop-filter: blur(10px);
-  box-shadow: 0 8px 24px -12px rgba(0, 0, 0, 0.7);
+  background: var(--surface-1);
+  box-shadow: var(--shadow-sm);
   animation: fade-in 0.2s var(--ease);
 }
 
@@ -358,7 +355,7 @@
   font-size: 11px;
   text-align: left;
   color: var(--text-1);
-  background: rgba(255, 255, 255, 0.03);
+  background: color-mix(in srgb, var(--mn-ink) 3%, transparent);
   border: 1px solid transparent;
   transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
@@ -367,7 +364,7 @@
 .palette-chips:hover {
   color: var(--text-0);
   background: var(--accent-soft);
-  border-color: rgba(124, 140, 255, 0.35);
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
 .palette-button.is-port {
@@ -418,26 +415,23 @@
 .schematic.is-visual .node.is-selected .terminal-frame {
   stroke: var(--accent);
   stroke-width: 2;
-  filter: drop-shadow(0 0 8px rgba(124, 140, 255, 0.7));
 }
 
 .node.is-drop-target .node-frame,
 .node.is-drop-target .terminal-frame {
-  stroke: rgba(62, 230, 168, 0.8);
+  stroke: var(--signal);
 }
 
 .schematic.is-visual .port-in.is-target {
   r: 7px;
   fill: var(--signal);
   stroke: var(--signal);
-  filter: drop-shadow(0 0 6px var(--signal-glow));
 }
 
 .wire-draft.is-connected {
   stroke: var(--signal);
   stroke-width: 3;
   stroke-dasharray: none;
-  filter: drop-shadow(0 0 6px var(--signal-glow));
   animation: connect-fade 0.9s var(--ease) forwards;
 }
 
@@ -466,9 +460,9 @@
 }
 
 .palette-delete:hover {
-  color: #fff;
+  color: var(--danger);
   background: var(--danger-soft);
-  border-color: rgba(255, 95, 109, 0.4);
+  border-color: color-mix(in srgb, var(--danger) 40%, transparent);
 }
 
 .palette-delete.is-disabled {
@@ -491,7 +485,7 @@
 }
 
 .schematic.is-visual .wire:hover .wire-core {
-  stroke: rgba(149, 162, 255, 0.85);
+  stroke: var(--accent);
 }
 
 .wire.is-detached {
@@ -516,8 +510,8 @@
   padding: 2px;
   margin-right: 4px;
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--mn-ink) 3%, transparent);
+  border: var(--mn-border) solid var(--border);
 }
 
 .lang-option {
@@ -538,7 +532,7 @@
 .lang-option.is-active {
   color: var(--text-0);
   background: var(--accent-soft);
-  box-shadow: 0 0 0 1px rgba(124, 140, 255, 0.35) inset;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent) inset;
 }
 
 .editor-head .tab-badge {

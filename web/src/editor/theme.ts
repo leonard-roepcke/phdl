@@ -16,14 +16,14 @@ export const editorTheme = EditorView.theme(
     '.cm-content': { caretColor: 'var(--accent)', padding: '14px 0 40vh' },
     '&.cm-focused': { outline: 'none' },
     '.cm-cursor, .cm-dropCursor': { borderLeft: '2px solid var(--accent)' },
-    '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection': {
-      backgroundColor: 'rgba(124, 140, 255, 0.22) !important',
+    '&.cm-editor .cm-selectionLayer .cm-selectionBackground, &.cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground': {
+      background: 'color-mix(in srgb, var(--mn-accent) 22%, transparent)',
     },
-    '.cm-activeLine': { backgroundColor: 'rgba(255, 255, 255, 0.025)' },
-    '.cm-selectionMatch': { backgroundColor: 'rgba(124, 140, 255, 0.12)' },
+    '.cm-activeLine': { backgroundColor: 'color-mix(in srgb, var(--mn-ink) 4%, transparent)' },
+    '.cm-selectionMatch': { backgroundColor: 'color-mix(in srgb, var(--mn-accent) 12%, transparent)' },
     '.cm-matchingBracket, &.cm-focused .cm-matchingBracket': {
-      backgroundColor: 'rgba(124, 140, 255, 0.18)',
-      outline: '1px solid rgba(124, 140, 255, 0.35)',
+      backgroundColor: 'color-mix(in srgb, var(--mn-accent) 18%, transparent)',
+      outline: 'var(--mn-border) solid color-mix(in srgb, var(--mn-accent) 40%, transparent)',
       color: 'inherit',
     },
     '.cm-gutters': {
@@ -67,7 +67,7 @@ export const editorTheme = EditorView.theme(
     '.cm-diagnostic-warning': { borderLeftColor: 'var(--warning)' },
     '.cm-diagnosticSource': { display: 'none' },
     '.cm-tooltip-autocomplete > ul': { fontFamily: 'var(--font-mono)', fontSize: '12px', maxHeight: '240px' },
-    '.cm-tooltip-autocomplete > ul > li': { padding: '3px 10px !important' },
+    '.cm-tooltip-autocomplete > ul > li': { padding: '3px 10px' },
     '.cm-tooltip-autocomplete > ul > li[aria-selected]': { backgroundColor: 'var(--accent-soft)', color: 'var(--text-0)' },
     '.cm-completionDetail': { color: 'var(--text-3)', fontStyle: 'normal', marginLeft: '12px' },
     '.cm-completionMatchedText': { textDecoration: 'none', color: 'var(--accent)' },

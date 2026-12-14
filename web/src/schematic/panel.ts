@@ -9,7 +9,7 @@ import type { ConnectTarget } from '../visual/edit';
 import { createPalette, type PaletteChip, type PaletteItem } from '../visual/palette';
 import { VisualLayer } from '../visual/layer';
 import type { RemoveTarget } from '../visual/remove';
-import { renderDefs, renderLayout, type TerminalElements, type WireElements } from './render';
+import { renderLayout, type TerminalElements, type WireElements } from './render';
 import { absolutePositions, nodeIdentities, offsetsFromPositions } from './stable';
 import { fitTransform, PanZoom, type DragMove, type Transform } from './viewport';
 
@@ -104,7 +104,7 @@ export class SchematicPanel {
       onDelete: (target, chip) => this.callbacks.onVisualDelete(target, chip),
       onSelect: (selected) => this.palette?.querySelector('.palette-delete')?.classList.toggle('is-disabled', !selected),
     });
-    this.stage = svg('svg', { class: 'schematic-svg' }, [renderDefs(), this.world, this.layer.effects]);
+    this.stage = svg('svg', { class: 'schematic-svg' }, [this.world, this.layer.effects]);
     this.crumbs = el('nav', { class: 'crumbs', attrs: { 'aria-label': 'Hierarchy' } });
     this.zoomLabel = el('span', { class: 'zoom-label', text: '100%' });
     this.overlay = el('div', { class: 'schematic-empty' });

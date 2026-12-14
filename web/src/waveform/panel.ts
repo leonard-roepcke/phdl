@@ -2,6 +2,7 @@ import type { HistoryChunk } from '../engine/types';
 import { el, icon } from '../util/dom';
 import { ICONS } from '../ui/icons';
 import { drawWaves, maxScrollRow, NAME_COLUMN, type WaveViewport } from './draw';
+import { onThemeChange } from './palette';
 import { appendChunk, emptyStore, type WaveStore } from './store';
 
 const MIN_PX = 0.05;
@@ -31,6 +32,7 @@ export class WaveformPanel {
     this.root = el('section', { class: 'panel waveform', attrs: { tabindex: '-1' } }, [this.header(), body]);
     this.bindEvents(body);
     new ResizeObserver(() => this.onResize()).observe(body);
+    onThemeChange(() => this.markDirty());
     requestAnimationFrame(() => this.frame());
   }
 

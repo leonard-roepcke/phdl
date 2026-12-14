@@ -45,8 +45,7 @@ export const ICONS = {
   collapse: stroke('<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9 12h6"/>', 14),
 } as const;
 
-export const LOGO_MARK = `<svg width="22" height="22" viewBox="0 0 32 32" fill="none">
-<defs><linearGradient id="lg" x1="0" y1="0" x2="32" y2="32"><stop offset="0" stop-color="#9aa6ff"/><stop offset="1" stop-color="#36e0a8"/></linearGradient></defs>
-<rect x="1.5" y="1.5" width="29" height="29" rx="8" fill="url(#lg)" opacity=".14" stroke="url(#lg)" stroke-opacity=".6"/>
-<path d="M7 20h5v-8h4v8h4v-8h5" stroke="url(#lg)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+export const LOGO_MARK = `<svg width="22" height="22" viewBox="0 0 32 32" fill="none" style="color: var(--mn-accent)">
+<rect x="1.5" y="1.5" width="29" height="29" rx="8" stroke="currentColor" stroke-opacity=".6"/>
+<path d="M7 20h5v-8h4v8h4v-8h5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>`;

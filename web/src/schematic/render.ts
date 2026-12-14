@@ -183,24 +183,6 @@ export function renderWire(wire: PlacedWire, sliceLabel: string | undefined): Wi
   return { group, xray, paths, slice, label, labelBox };
 }
 
-export function renderDefs(): SVGDefsElement {
-  const glow = svg('filter', { id: 'wire-glow', x: '-50%', y: '-50%', width: '200%', height: '200%' }, [
-    svg('feGaussianBlur', { stdDeviation: 3.2 }),
-  ]);
-  const chipGradient = svg('linearGradient', { id: 'chip-fill', x1: 0, y1: 0, x2: 0, y2: 1 }, [
-    svg('stop', { offset: 0, 'stop-color': '#1b1f2b' }),
-    svg('stop', { offset: 1, 'stop-color': '#141720' }),
-  ]);
-  const headerGradient = svg('linearGradient', { id: 'chip-header-fill', x1: 0, y1: 0, x2: 1, y2: 0 }, [
-    svg('stop', { offset: 0, 'stop-color': 'rgba(124,140,255,0.16)' }),
-    svg('stop', { offset: 1, 'stop-color': 'rgba(124,140,255,0.03)' }),
-  ]);
-  const shadow = svg('filter', { id: 'node-shadow', x: '-20%', y: '-20%', width: '140%', height: '160%' }, [
-    svg('feDropShadow', { dx: 0, dy: 6, stdDeviation: 8, 'flood-color': '#000', 'flood-opacity': 0.45 }),
-  ]);
-  return svg('defs', {}, [glow, chipGradient, headerGradient, shadow]);
-}
-
 export function renderLayout(layout: Layout, sliceLabels: (index: number) => string | undefined): {
   wires: SVGGElement;
   nodes: SVGGElement;

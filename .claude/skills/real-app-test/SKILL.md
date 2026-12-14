@@ -21,3 +21,5 @@ Example (toggle register `chip Toggle(en) -> q: q = reg(~q, en=en)`; with `en` o
 Editor tab bar at laptop width (manual regression check, layout can't be unit-tested): for `VIEWPORT` 1280x720, 1366x768 and 1600x1000, with the HDL language and each of the design and test tabs active, run
 `eval:[...document.querySelectorAll(".editor-tab .tab-name")].map(n=>n.clientWidth+"/"+n.scrollWidth).join(" ")`.
 Every visible name must show equal numbers (not cut off). Inactive tabs show as evenly spaced icons when space is short (0/0).
+
+Editor sideways scroll (manual regression check): load a design with long lines, run `eval:document.querySelector('.cm-scroller').scrollLeft=150`, screenshot. Line numbers must sit on a solid background with no code showing through.

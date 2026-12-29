@@ -36,7 +36,7 @@ import { runSuite, type SuiteResult } from '../testing/runner';
 import { testTemplate } from '../testing/template';
 import { parseSuite, translateTests } from '../testing/translate';
 import { portTable } from '../testing/ports';
-import { defaultChip, definesChip } from './chip-locator';
+import { defaultChip, definesChip, runsAlone } from './chip-locator';
 
 const COMPILE_DELAY_MS = 380;
 const WASM_URL = new URL('phdl_engine.wasm', document.baseURI).href;
@@ -77,6 +77,7 @@ export class App {
   private benchBusy = false;
   private readonly menu: AppMenu;
   private compiledSource = '';
+  private openedFrom: string[] = [];
 
   constructor(mount: HTMLElement, shared: SharedDesign | null) {
     this.files = new ProjectController({
@@ -113,6 +114,8 @@ export class App {
       onNavigate: (path) => this.onSchematicNavigate(path),
       onInput: (name, hex, width) => void this.engine?.setInput(name, hex, width),
       onPickChip: (name) => this.openChip(name),
+      onOpenBlock: (chip, path) => this.openBlock(chip, path),
+      onBack: () => this.navigateUp(),
       onVisualAdd: (item, chip) => this.onVisualAdd(item, chip),
       onVisualUndo: () => { if (!this.editor.undo()) toast('Nothing to undo', 'info'); },
       onVisualWidth: (port, width, chip) => this.applyVisualEdit(chip, (source) => setPortWidth(source, chip, port, width)),
@@ -238,7 +241,7 @@ export class App {
 
   private navigateUp(): void {
     const parts = this.schematic.currentPath.split('/').filter(Boolean);
-    if (parts.length === 0) return;
+    if (parts.length === 0) return this.openPrevious();
     this.schematic.navigate(parts.slice(0, -1).join('/'));
   }
 
@@ -522,6 +525,7 @@ export class App {
 
   private loadDocument(opened: Opened): void {
     this.compiledSource = '';
+    this.openedFrom = [];
     if (opened.tab !== 'design' && !this.panes.code) this.setPanes({ ...this.panes, code: true });
     this.editor.loadDocument(opened.text, MODE_OF[opened.key]);
     this.syncTabs();
@@ -543,7 +547,25 @@ export class App {
     this.engine?.watch(path);
   }
 
+  private openBlock(chip: string, path: string): void {
+    const parent = this.design?.top;
+    const info = this.design?.chips.find((candidate) => candidate.name === chip);
+    if (!parent || !info || !runsAlone(info) || !definesChip(this.editor.getSource(), chip, this.files.lang)) return this.schematic.navigate(path);
+    const trail = [...this.openedFrom, parent];
+    this.openChip(chip);
+    this.openedFrom = trail;
+  }
+
+  private openPrevious(): void {
+    const earlier = this.openedFrom.slice(0, -1);
+    const previous = this.openedFrom.at(-1);
+    if (!previous) return;
+    if (definesChip(this.editor.getSource(), previous, this.files.lang)) this.openChip(previous);
+    this.openedFrom = earlier;
+  }
+
   private openChip(name: string): void {
+    this.openedFrom = [];
     this.chipChoice.set(this.files.project.id, name);
     this.schematic.navigate('');
     if (this.files.tab !== 'design') this.files.switchTab('design');

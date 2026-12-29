@@ -1,3 +1,4 @@
+import type { ChipInfo } from '../engine/types.ts';
 import type { Lang } from '../files/project.ts';
 
 const TOP_DIRECTIVE = /^\s*#\s*top:\s*(\w+)/m;
@@ -32,4 +33,8 @@ export function defaultChip(source: string, lang: Lang): string | null {
 export function definesChip(source: string, chipName: string, lang: Lang): boolean {
   const same = (name: string) => (lang === 'vhdl' ? name.toLowerCase() === chipName.toLowerCase() : name === chipName);
   return chipHeaders(source, lang).some((header) => same(header.name));
+}
+
+export function runsAlone(chip: Pick<ChipInfo, 'params'>): boolean {
+  return chip.params.every((param) => typeof param === 'object' && typeof param.default === 'number');
 }

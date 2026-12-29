@@ -33,3 +33,5 @@ It must print `"undefined"`; `"true"` means adding an input replays the entry fa
 Wire values setting (menu, View): set it with `eval:` on `select[data-entry="wire-values"]` (`auto`, `on`, `off`) plus a `change` event; `.schematic` has the class `hides-wire-values` while they are hidden. Default is auto: hidden above 100 wires.
 
 Drawing speed: count `requestAnimationFrame` calls while idle and while sending `wheel` events, on `examples/10_cpu8.phdl` and on a generated chip with 400+ gates. Headless Chromium draws in software, so only compare runs on the same machine. Don't add `will-change` to the schematic: it was measured to make large chips much slower.
+
+Opening a block (Open button or double-click) with visual editing on: the block's chip becomes the simulated chip (`.chip-select` shows its name, its inputs are clickable), and `css:.chip-home` or Backspace returns to the parent. A chip with a size but no default (`Pass[N]`) and every block with visual editing off open as the instance inside the parent (read-only inputs, a breadcrumb).

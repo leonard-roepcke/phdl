@@ -34,6 +34,8 @@ export interface SchematicCallbacks {
   onNavigate(path: string): void;
   onInput(name: string, hexValue: string, width: number): void;
   onPickChip(name: string): void;
+  onOpenBlock(chip: string, path: string): void;
+  onBack(): void;
   savedLayout(chip: string): Map<string, Offset> | null;
   onArrange(chip: string, positions: Map<string, Offset> | null): void;
   onVisualAdd(item: PaletteItem, chip: string): void;
@@ -300,7 +302,7 @@ export class SchematicPanel {
     this.palette = createPalette(others, {
       onAdd: (item) => this.callbacks.onVisualAdd(item, chip),
       onWidth: (width) => this.changeWidth(width, chip),
-      onOpen: () => this.navigate(this.selectedPath ?? this.path),
+      onOpen: () => this.openBlock(this.selectedPath),
       onUndo: () => this.callbacks.onVisualUndo(),
       onDelete: () => this.layer.deleteSelected(),
     });
@@ -541,11 +543,15 @@ export class SchematicPanel {
   private onDoubleClick(event: MouseEvent): void {
     const chip = (event.target as Element).closest<SVGGElement>('.node-chip');
     const path = chip?.dataset.path;
-    if (path) {
-      this.navigate(path);
-      return;
-    }
-    this.fit();
+    if (path) this.openBlock(path);
+    else this.fit();
+  }
+
+  private openBlock(path: string | undefined): void {
+    if (!path) return;
+    const chip = this.view?.nodes.find((node) => node.path === path)?.chip;
+    if (this.visual && chip) this.callbacks.onOpenBlock(chip, path);
+    else this.navigate(path);
   }
 
   private renderCrumbs(): void {
@@ -574,7 +580,7 @@ export class SchematicPanel {
       select.value = this.topName;
       field.start();
     });
-    const home = el('button', { class: 'chip-home', title: 'Back to the top of this chip', on: { click: () => this.navigate('') } }, [icon(ICONS.layers)]);
+    const home = el('button', { class: 'chip-home', title: 'Back', attrs: { 'aria-label': 'Back' }, on: { click: () => (this.path === '' ? this.callbacks.onBack() : this.navigate('')) } }, [icon(ICONS.layers)]);
     const picker = el('div', { class: `crumb chip-picker is-root${current ? ' is-current' : ''}`, title: 'Pick the chip to simulate, or create a new one' }, [home, select, field.input, icon(ICONS.chevronDown, 'icon chip-caret')]);
     return picker;
   }

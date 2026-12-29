@@ -10,6 +10,7 @@ export interface MenuActions {
   togglePane(pane: PaneName): void;
   toggleTopbar(): void;
   fit(): void;
+  add(): void;
   guide(): void;
   settings(): void;
 }
@@ -30,6 +31,7 @@ function allEntries(actions: MenuActions): GatedEntry[][] {
       { kind: 'toggle', id: paneEntryId('schematic'), needs: 'code', label: 'Schematic', markup: ICONS.chip, keys: ['Alt', '2'], toggle: () => actions.togglePane('schematic') },
       { kind: 'toggle', id: paneEntryId('waveform'), needs: 'waveform', label: 'Waveform', markup: ICONS.wave, keys: ['Alt', '3'], toggle: () => actions.togglePane('waveform') },
       { kind: 'toggle', id: 'topbar', needs: 'runControls', label: 'Run controls', markup: ICONS.play, title: 'Step, run and speed. While hidden, the simulation runs by itself', toggle: actions.toggleTopbar },
+      { kind: 'action', id: 'add', label: 'Add parts', markup: ICONS.pencil, title: 'Or double-click an empty spot', keys: ['A'], run: actions.add },
       { kind: 'action', id: 'fit', label: 'Fit to view', markup: ICONS.fit, keys: ['F'], run: actions.fit },
     ],
     [

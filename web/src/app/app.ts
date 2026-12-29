@@ -122,7 +122,7 @@ export class App {
       onOpenBlock: (chip, path) => this.openBlock(chip, path),
       onBack: () => this.navigateUp(),
       onVisualAdd: (item, chip) => this.onVisualAdd(item, chip),
-      onVisualUndo: () => { if (!this.editor.undo()) toast('Nothing to undo', 'info'); },
+      onVisualUndo: () => this.undoVisual(),
       onVisualWidth: (port, width, chip) => this.applyVisualEdit(chip, (source) => setPortWidth(source, chip, port, width)),
       onNewChip: (name) => this.createChip(name),
       onVisualConnect: (from, target, chip, width) => this.onVisualConnect(from, target, chip, width),
@@ -203,6 +203,7 @@ export class App {
       toggleRun: () => this.toggleRun(),
       reset: () => void this.reset(),
       fit: () => this.schematic.fit(),
+      add: () => this.addParts(),
       up: () => this.navigateUp(),
       learn: () => { if (has(this.experience, 'guide')) this.docs.toggle(); },
       help: () => (this.help.isOpen ? this.help.close() : this.help.open()),
@@ -210,6 +211,7 @@ export class App {
       vim: () => this.vimActive,
       save: () => this.files.save(),
       open: () => this.files.browse(),
+      undo: () => this.undoVisual(),
       newFile: () => void this.files.newProject(),
       rename: () => this.files.menu.startRename(),
       cycleLanguage: () => { if (has(this.experience, 'code')) this.files.cycleLanguage(); },
@@ -222,7 +224,7 @@ export class App {
       this.menu.close();
       return true;
     }
-    if (this.schematic.closePopover()) return true;
+    if (this.schematic.dismiss()) return true;
     const modal = [this.files.browser.modal, this.help, this.settings.modal, this.path.map.modal, this.welcome].find((candidate) => candidate.isOpen);
     if (modal) {
       modal.close();
@@ -406,7 +408,7 @@ export class App {
     this.schematic.setTopName(result.top);
     this.schematic.setChips(result.chips.map((chip) => chip.name));
     this.path.compiled(result.top, result.inputs);
-    this.schematic.setGuide(this.path.current ? this.path.card.root : null);
+    this.schematic.setGuide(this.path.current ? this.path.card : null);
     this.path.check(LANG_CODE[this.files.lang]);
     this.syncVisual();
     this.schematic.setSettableInputs(result.inputs.filter((port) => port.name !== result.clock));
@@ -529,6 +531,7 @@ export class App {
       togglePane: (pane) => this.togglePane(pane),
       toggleTopbar: () => this.setManual(!this.manual),
       fit: () => this.schematic.fit(),
+      add: () => this.addParts(),
       guide: () => this.docs.toggle(),
       settings: () => this.settings.modal.open(),
     };
@@ -544,7 +547,7 @@ export class App {
       openProject: (id, source) => this.files.openPath(id, 'nand-to-computer', source),
       showChip: (chip, source) => this.showPuzzle(chip, source),
       setInput: (name, hex, width) => void this.engine?.setInput(name, hex, width),
-      freeBuild: () => void this.files.newProject(),
+      freeBuild: () => void this.files.newProject().then(() => toast('Double-click an empty spot to add parts', 'info')),
     });
   }
 
@@ -652,6 +655,15 @@ export class App {
     saveVisual(enabled);
     this.syncSettings();
     this.syncVisual();
+  }
+
+  private undoVisual(): void {
+    if (!this.editor.undo()) toast('Nothing to undo', 'info');
+  }
+
+  private addParts(): void {
+    if (!this.panes.schematic) this.setPanes({ ...this.panes, schematic: true });
+    if (!this.schematic.openTools()) toast('Visual editing is off', 'info', 'Turn it on in Settings.');
   }
 
   private syncVisual(): void {

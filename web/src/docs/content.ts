@@ -180,15 +180,16 @@ export const DOC_SECTIONS: DocSection[] = [
     lead: 'Build circuits in the schematic; the code is written for you.',
     blocks: [
       { type: 'table', rows: [
+        ['double-click an empty spot', 'open the parts there (or right-click, or press A)'],
         ['+ Input · + Output', 'add a port to the chip shown in the schematic, with the number of bits chosen next to them'],
         ['bits', 'select an input or output first to change its width'],
         ['chip menu · + New chip', 'create an empty chip and open it'],
         ['AND … NOT · + Chip', 'add a gate or an instance of another chip'],
         ['+ New block', 'name your own block; it is placed here, select it and press Open (or double-click it) to build what is inside'],
         ['drag output → input', 'connect them; the target port glows when you are close enough'],
-        ['tap a block', 'select it; Open shows its inside, the bin removes it'],
+        ['tap a block', 'select it; right-click for Open and the bin, or press Delete'],
         ['drag a wire\'s end', 'move it to another input, or drop it in empty space to remove it'],
-        ['undo arrow', 'undo the last change (or Ctrl + Z in the editor)'],
+        ['undo arrow', 'undo the last change (or Ctrl + Z)'],
         ['two fingers', 'zoom and move the schematic on a touchscreen'],
         ['touch without a keyboard', 'keys for block names and a number pad for inputs appear on screen'],
       ] },

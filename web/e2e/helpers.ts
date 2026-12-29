@@ -46,7 +46,9 @@ async function portCenter(page: Page, node: string, side: 'in' | 'out', index: n
 export async function addPart(page: Page, label: string): Promise<void> {
   const nodes = page.locator('.world .node');
   const before = await nodes.count();
-  await page.locator('.visual-palette').getByRole('button', { name: label, exact: true }).click();
+  const palette = page.locator('.visual-palette');
+  if (!(await palette.isVisible())) await page.keyboard.press('a');
+  await palette.getByRole('button', { name: label, exact: true }).click();
   await expect(nodes).toHaveCount(before + 1);
 }
 

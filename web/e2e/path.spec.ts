@@ -32,6 +32,7 @@ test('a beginner builds a computer from NAND gates by dragging wires', async ({ 
   }
   await expect(card).toHaveCount(0);
   await expect(page.locator('.chip-select')).toHaveValue('Main');
+  await expect(page.locator('.visual-palette')).toBeHidden();
 });
 
 test('progress, hints, the overview and starting over work', async ({ page }) => {

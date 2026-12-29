@@ -82,9 +82,8 @@ export function createPalette(chips: PaletteChip[], parts: PaletteParts, { onAdd
     const chip = chips.find((candidate) => candidate.name === name);
     return chip ? [button(name, `Add ${name}`, { kind: 'part', callee: name, args: chip.inputs })] : [];
   });
-  return el('div', { class: 'visual-palette' }, [
+  return el('div', { class: `visual-palette${parts.chips ? ' is-docked' : ''}` }, [
     el('div', { class: 'palette-parts' }, [
-      el('div', { class: 'palette-title', title: 'Add parts with these buttons, drag from an output dot to an input dot to connect them, select a block to open or delete it. The code updates as you go.' }, [icon(ICONS.pencil), el('span', { text: 'Build' })]),
       ...(parts.chips ? [...gates, ...fixedChips(parts.chips)] : [
         portButton('input', '+ Input'),
         portButton('output', '+ Output'),
@@ -97,9 +96,9 @@ export function createPalette(chips: PaletteChip[], parts: PaletteParts, { onAdd
       ]),
     ]),
     el('div', { class: 'palette-actions' }, [
-      el('button', { class: 'palette-button palette-open is-disabled', title: 'Open the selected block (double-click)', on: { click: onOpen } }, ['Open']),
-      el('button', { class: 'palette-button palette-undo', title: 'Undo the last change (Ctrl+Z in the editor)', attrs: { 'aria-label': 'Undo' }, on: { click: onUndo } }, [icon(ICONS.undo)]),
-      el('button', { class: 'palette-button palette-delete is-disabled', title: 'Delete the selected block (Delete key)', on: { click: onDelete } }, [icon(ICONS.trash)]),
+      parts.chips ? null : el('button', { class: 'palette-button palette-open is-disabled', title: 'Open the selected block (double-click)', on: { click: onOpen } }, ['Open']),
+      el('button', { class: 'palette-button palette-undo', title: 'Undo (Ctrl+Z)', attrs: { 'aria-label': 'Undo' }, on: { click: onUndo } }, [icon(ICONS.undo)]),
+      el('button', { class: 'palette-button palette-delete is-disabled', title: 'Delete the selected block (Delete key)', attrs: { 'aria-label': 'Delete' }, on: { click: onDelete } }, [icon(ICONS.trash)]),
     ]),
   ]);
 }

@@ -30,6 +30,11 @@ interface Rendered {
   scope: string;
 }
 
+export interface Guide {
+  root: HTMLElement;
+  dock: HTMLElement;
+}
+
 export interface SchematicCallbacks {
   onNavigate(path: string): void;
   onInput(name: string, hexValue: string, width: number): void;
@@ -52,6 +57,7 @@ const NEW_CHIP = '+new';
 const FAR_SCALE = 0.35;
 const FAR_WIRES = 100;
 const FIT_MARGIN = 20;
+const TOOLS_EDGE = 8;
 
 function structureKey(view: SchematicView): string {
   const nodes = view.nodes.map((node) => `${node.id}:${node.kind}:${node.inputs.length}/${node.outputs.length}`).join(',');
@@ -97,7 +103,9 @@ export class SchematicPanel {
   private paletteChips: PaletteChip[] = [];
   private paletteFor = '';
   private parts: PaletteParts = ALL_PARTS;
-  private guide: HTMLElement | null = null;
+  private guide: Guide | null = null;
+  private tools: { at: Offset; drop: Offset | null } | null = null;
+  private drop: Offset | null = null;
   private nextWidth = 1;
   private readonly layer: VisualLayer;
   private settable = new Map<string, PortInfo>();
@@ -135,9 +143,11 @@ export class SchematicPanel {
     ]);
     this.panZoom = new PanZoom(this.surface, (transform, animate) => this.applyTransform(transform, animate), (target) => this.onTap(target), (target, clientX, clientY, touch) => this.grab(target, clientX, clientY, touch), (transform) => this.limited(transform));
     document.addEventListener('pointerdown', (event) => {
+      if (this.tools && !(event.target as Element).closest?.('.visual-palette, .letter-keys')) this.closeTools();
       if (this.popover && !this.popover.root.contains(event.target as Node) && !(event.target as Element).closest?.('.terminal.is-settable')) this.closePopover();
     });
     this.surface.addEventListener('dblclick', (event) => this.onDoubleClick(event));
+    this.surface.addEventListener('contextmenu', (event) => this.onContextMenu(event));
     this.surface.addEventListener('keydown', (event) => this.onKey(event));
     new ResizeObserver(() => this.refitIfUntouched()).observe(this.surface);
     this.showEmpty('Compile a design to see its schematic', 'The first chip in the file is shown. Pick another chip in the top-left corner, or double-click a chip name in the editor.');
@@ -171,6 +181,47 @@ export class SchematicPanel {
   setChips(names: string[]): void {
     this.chips = names;
     this.renderCrumbs();
+  }
+
+  dismiss(): boolean {
+    return this.closeTools() || this.closePopover();
+  }
+
+  openTools(client?: Offset): boolean {
+    if (!this.palette) return false;
+    if (this.guide) {
+      this.palette.querySelector<HTMLElement>('button')?.focus();
+      return true;
+    }
+    this.closePopover();
+    const box = this.root.getBoundingClientRect();
+    const at = client ?? { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    this.tools = { at: { x: at.x - box.left, y: at.y - box.top }, drop: client ? this.toWorld(client.x, client.y) : null };
+    this.placeTools();
+    if (!client) this.palette.querySelector<HTMLElement>('button')?.focus();
+    return true;
+  }
+
+  private closeTools(): boolean {
+    if (!this.tools) return false;
+    this.tools = null;
+    this.placeTools();
+    return true;
+  }
+
+  private placeTools(): void {
+    if (!this.palette || this.guide) return;
+    this.palette.classList.toggle('is-open', this.tools !== null);
+    if (!this.tools) return;
+    const within = (value: number, size: number, space: number) => Math.max(TOOLS_EDGE, Math.min(value, space - size - TOOLS_EDGE));
+    this.palette.style.left = `${within(this.tools.at.x, this.palette.offsetWidth, this.root.clientWidth)}px`;
+    this.palette.style.top = `${within(this.tools.at.y, this.palette.offsetHeight, this.root.clientHeight)}px`;
+  }
+
+  private addFromTools(item: PaletteItem, chip: string): void {
+    this.drop = this.tools?.drop ?? null;
+    this.closeTools();
+    this.callbacks.onVisualAdd(item, chip);
   }
 
   closePopover(): boolean {
@@ -207,7 +258,7 @@ export class SchematicPanel {
     this.drawnBoxes ??= this.measureBoxes();
     const content = boundsOf(this.drawnBoxes, FIT_MARGIN);
     const space = this.guideSpace(box);
-    const transform = fitTransform(content.width, content.height, box.width - space.x, Math.max(160, box.height - (this.palette?.offsetHeight ?? 0) - space.y));
+    const transform = fitTransform(content.width, content.height, box.width - space.x, Math.max(160, box.height - space.y));
     this.panZoom.set({ ...transform, tx: space.x + transform.tx - content.left * transform.scale, ty: space.y + transform.ty - content.top * transform.scale }, animate);
     this.surface.dataset.fitted = 'true';
   }
@@ -238,7 +289,8 @@ export class SchematicPanel {
     }
     const saved = this.callbacks.savedLayout(view.chip);
     const remembered = saved ?? (this.rendered && edited ? absolutePositions(this.rendered) : null);
-    const arrangement = remembered ? offsetsFromPositions(remembered, layout, identities) : (this.arrangements.get(view.chip) ?? new Map<string, Offset>());
+    const arrangement = remembered ? offsetsFromPositions(remembered, layout, identities, this.drop) : (this.arrangements.get(view.chip) ?? new Map<string, Offset>());
+    this.drop = null;
     this.arrangements.set(view.chip, arrangement);
     this.shownValues = [];
     this.drawnBoxes = null;
@@ -289,16 +341,18 @@ export class SchematicPanel {
     if (this.view) this.updateValues(this.view);
   }
 
-  setGuide(guide: HTMLElement | null): void {
+  setGuide(guide: Guide | null): void {
     if (guide === this.guide) return;
-    this.guide?.remove();
+    this.guide?.root.remove();
     this.guide = guide;
-    if (guide) this.root.append(guide);
+    this.tools = null;
+    if (guide) this.root.append(guide.root);
+    this.renderPalette();
     this.refitIfUntouched();
   }
 
   private guideSpace(box: DOMRect): Offset {
-    const guide = this.guide?.getBoundingClientRect();
+    const guide = this.guide?.root.getBoundingClientRect();
     if (!guide) return { x: 0, y: 0 };
     return guide.width < box.width / 2 ? { x: guide.right - box.left, y: 0 } : { x: 0, y: guide.bottom - box.top };
   }
@@ -314,7 +368,6 @@ export class SchematicPanel {
   }
 
   private renderPalette(): void {
-    const scrolled = this.palette?.firstElementChild?.scrollLeft ?? 0;
     this.palette?.remove();
     this.palette = null;
     this.paletteFor = this.view?.chip ?? '';
@@ -322,15 +375,21 @@ export class SchematicPanel {
     const chip = this.view.chip;
     const others = this.paletteChips.filter((candidate) => candidate.name !== chip);
     this.palette = createPalette(others, this.parts, {
-      onAdd: (item) => this.callbacks.onVisualAdd(item, chip),
+      onAdd: (item) => this.addFromTools(item, chip),
       onWidth: (width) => this.changeWidth(width, chip),
-      onOpen: () => this.openBlock(this.selectedPath),
+      onOpen: () => {
+        this.closeTools();
+        this.openBlock(this.selectedPath);
+      },
       onUndo: () => this.callbacks.onVisualUndo(),
-      onDelete: () => this.layer.deleteSelected(),
+      onDelete: () => {
+        this.closeTools();
+        this.layer.deleteSelected();
+      },
     });
-    this.root.append(this.palette);
-    if (this.palette.firstElementChild) this.palette.firstElementChild.scrollLeft = scrolled;
+    (this.guide?.dock ?? this.root).append(this.palette);
     this.syncSelection();
+    this.placeTools();
   }
 
   private get selectedPath(): string | undefined {
@@ -369,7 +428,7 @@ export class SchematicPanel {
 
   private limited(transform: Transform): Transform {
     this.drawnBoxes ??= this.measureBoxes();
-    return keepVisible(transform, this.drawnBoxes, this.surface.clientWidth, this.surface.clientHeight - (this.palette?.offsetHeight ?? 0));
+    return keepVisible(transform, this.drawnBoxes, this.surface.clientWidth, this.surface.clientHeight);
   }
 
   private measureBoxes(): Box[] {
@@ -567,7 +626,16 @@ export class SchematicPanel {
     const chip = (event.target as Element).closest<SVGGElement>('.node-chip');
     const path = chip?.dataset.path;
     if (path) this.openBlock(path);
-    else this.fit();
+    else if ((event.target as Element).closest('.node')) return;
+    else if (!this.visual) this.fit();
+    else if (!this.guide) this.openTools({ x: event.clientX, y: event.clientY });
+  }
+
+  private onContextMenu(event: MouseEvent): void {
+    if (!this.visual) return;
+    event.preventDefault();
+    this.layer.select(event.target as Element);
+    if (!this.guide) this.openTools({ x: event.clientX, y: event.clientY });
   }
 
   private openBlock(path: string | undefined): void {

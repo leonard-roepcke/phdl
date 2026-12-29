@@ -39,3 +39,5 @@ Wire values setting (Settings window): `input[name="wire-values"][value="auto|on
 Drawing speed: count `requestAnimationFrame` calls while idle and while sending `wheel` events, on `examples/10_cpu8.phdl` and on a generated chip with 400+ gates. Headless Chromium draws in software, so only compare runs on the same machine. Don't add `will-change` to the schematic: it was measured to make large chips much slower.
 
 Opening a block (Open button or double-click) with visual editing on: the block's chip becomes the simulated chip (`.chip-select` shows its name, its inputs are clickable), and `css:.chip-home` or Backspace returns to the parent. A chip with a size but no default (`Pass[N]`) and every block with visual editing off open as the instance inside the parent (read-only inputs, a breadcrumb).
+
+Parts: there is no build row. In a puzzle the parts sit in the puzzle card; elsewhere `.visual-palette` opens on an empty spot (double-click, right-click), with `A`, or with the menu entry `[data-entry="add"]`. Open it before clicking a `.palette-button`.

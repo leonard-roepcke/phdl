@@ -312,7 +312,6 @@
   right: 230px;
   z-index: 6;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 3px;
   width: fit-content;
@@ -323,6 +322,25 @@
   background: var(--surface-1);
   box-shadow: var(--shadow-sm);
   animation: fade-in 0.2s var(--ease);
+}
+
+.palette-parts,
+.palette-actions {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.palette-parts {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.palette-actions {
+  flex: none;
+  padding-left: 3px;
+  border-left: 1px solid var(--border);
 }
 
 .visual-palette.is-hidden {
@@ -613,4 +631,166 @@
 .editor-head.is-narrow .editor-tab.is-active {
   padding: 0 6px;
   gap: 5px;
+}
+
+.popover-range {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.input-popover {
+  max-width: calc(100% - 16px);
+  max-height: calc(100% - 16px);
+  overflow-y: auto;
+}
+
+.input-popover.is-floating {
+  position: fixed;
+  max-height: calc(100dvh - 16px);
+}
+
+.schematic-surface {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.palette-undo {
+  display: inline-flex;
+  align-items: center;
+}
+
+.palette-open.is-disabled {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.touch-keys {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mn-s1, 4px);
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.touch-key-row {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+}
+
+.touch-key {
+  flex: 1 1 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  height: 44px;
+  font-family: var(--font-mono);
+  font-size: 16px;
+  color: var(--text-0);
+  background: var(--surface-1);
+  border: var(--mn-border) solid var(--border-strong);
+  border-radius: var(--radius);
+}
+
+.touch-key:active,
+.touch-key.is-on {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.touch-key.is-quiet {
+  color: var(--text-2);
+  background: var(--bg-1);
+}
+
+.touch-key.is-wide {
+  font-family: var(--font-sans);
+  font-size: 14px;
+}
+
+.touch-key.is-primary {
+  color: var(--mn-on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.letter-keys {
+  position: fixed;
+  left: 50%;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  z-index: 60;
+  width: min(560px, calc(100vw - 16px));
+  padding: 10px;
+  transform: translateX(-50%);
+  background: var(--bg-1);
+  border: var(--mn-border) solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+}
+
+.touch-preview {
+  height: 32px;
+  font-family: var(--font-mono);
+  font-size: 16px;
+  line-height: 32px;
+  text-align: center;
+  color: var(--text-0);
+}
+
+.touch-preview.is-empty {
+  color: var(--text-3);
+}
+
+@media (any-pointer: coarse) {
+  .palette-button,
+  .palette-chips {
+    height: 38px;
+    min-width: 40px;
+    justify-content: center;
+    text-align: center;
+  }
+
+  .schematic .crumb,
+  .popover-close {
+    height: 36px;
+    min-width: 36px;
+  }
+
+  .schematic-controls .icon-button {
+    width: 38px;
+    height: 38px;
+  }
+
+  .input-popover .bit-cell {
+    width: 30px;
+    height: 34px;
+  }
+}
+
+@media (any-pointer: coarse), (max-width: 1100px) {
+  .palette-parts {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    touch-action: pan-x;
+  }
+
+  .palette-parts > * {
+    flex: none;
+  }
+}
+
+.resizer {
+  touch-action: none;
+}
+
+@media (max-width: 760px) {
+  .visual-palette {
+    right: 10px;
+    bottom: 62px;
+    max-width: calc(100% - 20px);
+  }
 }

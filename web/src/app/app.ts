@@ -103,6 +103,7 @@ export class App {
       onInput: (name, hex, width) => void this.engine?.setInput(name, hex, width),
       onPickChip: (name) => this.openChip(name),
       onVisualAdd: (item, chip) => this.onVisualAdd(item, chip),
+      onVisualUndo: () => { if (!this.editor.undo()) toast('Nothing to undo', 'info'); },
       onVisualConnect: (from, target, chip) => this.onVisualConnect(from, target, chip),
       onVisualDelete: (target, chip) => this.onVisualDelete(target, chip),
       onVisualMove: (from, to, chip) => this.onVisualMove(from, to, chip),

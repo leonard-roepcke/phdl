@@ -18,6 +18,17 @@ export function formatHex(value: bigint, width: number): string {
   return '0x' + masked.toString(16).padStart(hexDigits(width), '0');
 }
 
+export function decimalDigits(width: number): number {
+  return maskFor(width).toString().length;
+}
+
+export const MAX_SHOWN_DIGITS = 20;
+
+export function formatDecimal(value: bigint): string {
+  const digits = value.toString();
+  return digits.length > MAX_SHOWN_DIGITS ? `${digits.slice(0, 9)}…${digits.slice(-9)}` : digits;
+}
+
 export function bitAt(value: bigint, index: number): boolean {
   return ((value >> BigInt(index)) & 1n) === 1n;
 }

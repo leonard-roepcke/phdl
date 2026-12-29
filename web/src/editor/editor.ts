@@ -13,7 +13,7 @@ import {
   lineNumbers,
   rectangularSelection,
 } from '@codemirror/view';
-import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
+import { defaultKeymap, history, historyKeymap, indentWithTab, undo } from '@codemirror/commands';
 import { bracketMatching, foldGutter, indentOnInput, indentUnit, syntaxHighlighting } from '@codemirror/language';
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete';
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
@@ -33,6 +33,7 @@ export interface SourceEditor {
   setChipNames(names: string[]): void;
   setVim(enabled: boolean): void;
   replaceSource(text: string, undoable?: boolean): void;
+  undo(): boolean;
   focus(): void;
 }
 
@@ -190,6 +191,7 @@ export function createEditor(options: EditorOptions): SourceEditor {
       view.dispatch({ effects: vimSlot.reconfigure(enabled ? vim() : []) });
       announceMode();
     },
+    undo: () => undo(view),
     focus: () => view.focus(),
   };
 }

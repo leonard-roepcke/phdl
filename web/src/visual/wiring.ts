@@ -40,6 +40,21 @@ export function nearestInput(layout: Layout, offsets: Map<string, Offset>, x: nu
   return best;
 }
 
+export function nearestPort(layout: Layout, offsets: Map<string, Offset>, x: number, y: number, reach: number): (PortHit & { side: 'in' | 'out' }) | null {
+  const ports = layout.nodes.flatMap((node) => {
+    const offset = offsets.get(node.id) ?? { x: 0, y: 0 };
+    const measured = (side: 'in' | 'out') => (side === 'in' ? node.inputs : node.outputs).map((port) => ({
+      node: node.id,
+      port: port.name,
+      side,
+      distance: Math.hypot(port.cx + offset.x - x, port.cy + offset.y - y),
+    }));
+    return [...measured('in'), ...measured('out')];
+  });
+  const [best] = ports.filter((port) => port.distance < reach).sort((left, right) => left.distance - right.distance);
+  return best ? { node: best.node, port: best.port, side: best.side } : null;
+}
+
 export function outputPoint(layout: Layout, offsets: Map<string, Offset>, node: string, port: string): { x: number; y: number } | null {
   const placed = layout.nodes.find((candidate) => candidate.id === node);
   const found = placed?.outputs.find((candidate) => candidate.name === port);

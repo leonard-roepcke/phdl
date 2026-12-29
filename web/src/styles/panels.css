@@ -494,18 +494,6 @@
   color: var(--text-3);
 }
 
-.io-dec {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--text-3);
-  font-variant-numeric: tabular-nums;
-}
-
-.io-dec::before {
-  content: 'dec ';
-  color: var(--text-4);
-}
-
 .switch {
   position: relative;
   width: 36px;
@@ -539,12 +527,12 @@
 
 .switch:focus-visible,
 .bit-cell:focus-visible,
-.hex-field:focus-visible {
+.number-field:focus-visible {
   outline: 2px solid var(--border-focus);
   outline-offset: 2px;
 }
 
-.hex-field {
+.number-field {
   width: 92px;
   height: 26px;
   padding: 0 8px;
@@ -560,12 +548,12 @@
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 
-.hex-field:focus {
+.number-field:focus {
   border-color: var(--border-focus);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
-.hex-field.is-invalid {
+.number-field.is-invalid {
   border-color: var(--danger);
 }
 

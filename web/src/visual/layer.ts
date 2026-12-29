@@ -5,7 +5,7 @@ import type { DragMove } from '../schematic/viewport';
 import { svg } from '../util/dom';
 import type { ConnectTarget } from './edit';
 import type { RemoveTarget } from './remove';
-import { nearestInput, outputPoint, sourceExpr, targetRef, type PortHit } from './wiring';
+import { nearestInput, nearestPort, outputPoint, sourceExpr, targetRef, type PortHit } from './wiring';
 
 export interface LayerContext {
   view: SchematicView | null;
@@ -18,10 +18,12 @@ export interface LayerCallbacks {
   onConnect(from: string | null, target: ConnectTarget | null, chip: string): void;
   onMove(from: ConnectTarget | null, to: ConnectTarget | null, chip: string): void;
   onDelete(target: RemoveTarget | null, chip: string): void;
-  onSelect(selected: boolean): void;
+  onSelect(): void;
 }
 
 const EFFECT_MS = 900;
+const TOUCH_REACH_PX = 26;
+const TOUCH_REACH_MAX = 18;
 
 function removeTarget(view: SchematicView, id: string): RemoveTarget | null {
   if (id.startsWith('in:')) return { kind: 'input', name: id.slice(3) };
@@ -41,8 +43,8 @@ export class VisualLayer {
     private readonly callbacks: LayerCallbacks,
   ) {}
 
-  get hasSelection(): boolean {
-    return this.selected !== null;
+  get selection(): string | null {
+    return this.selected;
   }
 
   select(target: Element | null): void {
@@ -50,7 +52,7 @@ export class VisualLayer {
     this.world.querySelectorAll('.is-selected').forEach((element) => element.classList.remove('is-selected'));
     this.selected = id;
     if (id) this.nodeElement(id)?.classList.add('is-selected');
-    this.callbacks.onSelect(id !== null);
+    this.callbacks.onSelect();
   }
 
   deleteSelected(): void {
@@ -59,6 +61,13 @@ export class VisualLayer {
     const target = removeTarget(view, this.selected);
     this.select(null);
     this.callbacks.onDelete(target, view.chip);
+  }
+
+  grabNearPort(point: { x: number; y: number }): DragMove | null {
+    const { layout, offsets, scale } = this.context();
+    const hit = layout ? nearestPort(layout, offsets, point.x, point.y, Math.min(TOUCH_REACH_MAX, TOUCH_REACH_PX / scale)) : null;
+    if (!hit) return null;
+    return hit.side === 'out' ? this.drawWire(hit.node, hit.port) : this.grabInput(hit.node, hit.port);
   }
 
   drawWire(node: string, port: string): DragMove | null {
@@ -96,8 +105,9 @@ export class VisualLayer {
     const originals = [...this.world.querySelectorAll(`.wire[data-index="${wire.index}"]`)];
     originals.forEach((original) => original.classList.add('is-detached'));
     const from = targetRef(view, wire.to, wire.toPort);
+    const reattach = () => originals.forEach((original) => original.classList.remove('is-detached'));
     return this.dragDraft(start, grip, (hit, draft, end) => {
-      originals.forEach((original) => original.classList.remove('is-detached'));
+      reattach();
       if (hit && hit.node === wire.to && hit.port === wire.toPort) {
         draft.remove();
         return;
@@ -111,10 +121,10 @@ export class VisualLayer {
       if (hit) this.celebrate(draft, end);
       else this.discard(draft);
       this.callbacks.onMove(from, to, view.chip);
-    });
+    }, reattach);
   }
 
-  private dragDraft(start: { x: number; y: number }, grip: { x: number; y: number }, finish: (hit: PortHit | null, draft: SVGPathElement, end: { x: number; y: number }) => void): DragMove | null {
+  private dragDraft(start: { x: number; y: number }, grip: { x: number; y: number }, finish: (hit: PortHit | null, draft: SVGPathElement, end: { x: number; y: number }) => void, abandon: () => void = () => undefined): DragMove | null {
     const { layout, offsets } = this.context();
     if (!layout) return null;
     const draft = svg('path', { class: 'wire-draft' });
@@ -132,6 +142,11 @@ export class VisualLayer {
       end: () => {
         this.clearHighlight();
         finish(hit, draft, end);
+      },
+      cancel: () => {
+        this.clearHighlight();
+        draft.remove();
+        abandon();
       },
     };
   }

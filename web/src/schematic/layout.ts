@@ -1,4 +1,5 @@
 import type { PortInfo, SchematicView, ViewEdge, ViewNode } from '../engine/types';
+import { MAX_SHOWN_DIGITS, decimalDigits } from '../util/hex';
 
 export type NodeRole = 'input' | 'output' | 'chip' | 'gate' | 'reg' | 'const' | 'block';
 
@@ -113,9 +114,13 @@ function nodeSubtitle(node: ViewNode, role: NodeRole, kind: string): string {
   return node.name ?? (role === 'gate' ? kind : '');
 }
 
+function terminalWidth(name: string, width: number): number {
+  const digits = width === 1 ? 1 : Math.min(MAX_SHOWN_DIGITS, decimalDigits(width));
+  return Math.max(74, 42 + name.length * 7.2 + digits * 6.8);
+}
+
 function nodeSize(role: NodeRole, ports: number, title: string, subtitle = ''): { width: number; height: number } {
   const rows = Math.max(1, ports);
-  if (role === 'input' || role === 'output') return { width: Math.max(74, 50 + title.length * 7.2), height: TERMINAL_HEIGHT };
   if (role === 'const') return { width: Math.max(44, 22 + title.length * 8), height: 28 };
   if (role === 'gate') return { width: Math.max(62, 18 + subtitle.length * 6), height: Math.max(44, rows * 16 + 14) };
   if (role === 'chip') return { width: Math.max(140, 40 + title.length * 7.2 + subtitle.length * 7), height: HEADER + rows * PORT_PITCH + 10 };
@@ -157,7 +162,7 @@ function terminalNodes(view: SchematicView, scale: number): GraphNode[] {
       subtitle: port.width > 1 ? `[${port.width}]` : '',
       inputs: role === 'output' ? portList : [],
       outputs: role === 'input' ? portList : [],
-      ...scaled(nodeSize(role, 1, port.name + (port.width > 1 ? `[${port.width}]` : '')), scale),
+      ...scaled({ width: terminalWidth(port.name, port.width), height: TERMINAL_HEIGHT }, scale),
     };
   });
 }

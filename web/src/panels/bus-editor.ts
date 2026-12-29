@@ -1,6 +1,6 @@
 import type { PortInfo } from '../engine/types';
 import { el } from '../util/dom';
-import { bitAt, formatHex, parseUserNumber, toggleBit } from '../util/hex';
+import { bitAt, parseUserNumber, toggleBit } from '../util/hex';
 
 export const MAX_BIT_CELLS = 32;
 
@@ -11,8 +11,8 @@ export interface BitCells {
 
 export interface BusEditor {
   field: HTMLInputElement;
-  decimal: HTMLElement;
   bits: BitCells | null;
+  submit(): boolean;
   update(value: bigint): void;
 }
 
@@ -34,13 +34,15 @@ export function bitCells(width: number, className: string, onToggle?: (index: nu
 }
 
 export function createBusEditor(port: PortInfo, current: () => bigint, commit: (value: bigint) => void): BusEditor {
-  const field = el('input', { class: 'hex-field', attrs: { spellcheck: 'false', 'aria-label': `${port.name} value` } });
-  const decimal = el('span', { class: 'io-dec' });
+  const field = el('input', { class: 'number-field', attrs: { spellcheck: 'false', 'aria-label': `${port.name} value` } });
   const wrap = (1n << BigInt(port.width)) - 1n;
   const submit = () => {
     const parsed = parseUserNumber(field.value, port.width);
     field.classList.toggle('is-invalid', parsed === null);
-    if (parsed !== null && parsed !== current()) commit(parsed);
+    if (parsed === null) return false;
+    field.value = parsed.toString();
+    if (parsed !== current()) commit(parsed);
+    return true;
   };
   field.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') submit();
@@ -54,11 +56,10 @@ export function createBusEditor(port: PortInfo, current: () => bigint, commit: (
   const bits = port.width <= MAX_BIT_CELLS ? bitCells(port.width, 'bit-cell', (index) => commit(toggleBit(current(), index))) : null;
   return {
     field,
-    decimal,
     bits,
+    submit,
     update(value) {
-      if (document.activeElement !== field) field.value = formatHex(value, port.width);
-      decimal.textContent = value.toString(10);
+      if (document.activeElement !== field) field.value = value.toString();
       bits?.cells.forEach((cell, index) => cell.classList.toggle('is-on', bitAt(value, index)));
     },
   };

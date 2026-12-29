@@ -1,32 +1,12 @@
-export interface Transform {
-  scale: number;
-  tx: number;
-  ty: number;
-}
+import { pinched, zoomAround, type Pair, type Point, type Transform } from './transform.ts';
 
-const MIN_SCALE = 0.15;
-const MAX_SCALE = 3;
 const TAP_SLOP = 4;
-
-export function clampScale(scale: number): number {
-  return Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale));
-}
-
-export function zoomAround(current: Transform, factor: number, anchorX: number, anchorY: number): Transform {
-  const scale = clampScale(current.scale * factor);
-  const ratio = scale / current.scale;
-  return { scale, tx: anchorX - (anchorX - current.tx) * ratio, ty: anchorY - (anchorY - current.ty) * ratio };
-}
-
-export function fitTransform(contentWidth: number, contentHeight: number, boxWidth: number, boxHeight: number): Transform {
-  const padding = 24;
-  const scale = clampScale(Math.min(1.5, (boxWidth - padding) / contentWidth, (boxHeight - padding - 60) / contentHeight));
-  return { scale, tx: (boxWidth - contentWidth * scale) / 2, ty: (boxHeight - contentHeight * scale) / 2 };
-}
+const TOUCH_SLOP = 10;
 
 export interface DragMove {
   move(dx: number, dy: number): void;
   end?(): void;
+  cancel?(): void;
 }
 
 interface DragState {
@@ -41,12 +21,14 @@ interface DragState {
 export class PanZoom {
   private transform: Transform = { scale: 1, tx: 0, ty: 0 };
   private drag: DragState | null = null;
+  private readonly fingers = new Map<number, Point>();
+  private pinch: { origin: Transform; from: Pair } | null = null;
 
   constructor(
     private readonly surface: HTMLElement,
     private readonly apply: (transform: Transform, animate: boolean) => void,
     private readonly onTap: (target: Element) => void = () => undefined,
-    private readonly grab: (target: Element, clientX: number, clientY: number) => DragMove | null = () => null,
+    private readonly grab: (target: Element, clientX: number, clientY: number, touch: boolean) => DragMove | null = () => null,
   ) {
     surface.addEventListener('wheel', (event) => this.onWheel(event), { passive: false });
     surface.addEventListener('pointerdown', (event) => this.onPointerDown(event));
@@ -86,15 +68,54 @@ export class PanZoom {
 
   private onPointerDown(event: PointerEvent): void {
     if (event.button !== 0 && event.button !== 1) return;
+    if (event.pointerType === 'touch' && this.addFinger(event)) return;
     const target = event.button === 0 ? (event.target as Element) : null;
-    const move = target ? this.grab(target, event.clientX, event.clientY) : null;
+    const move = target ? this.grab(target, event.clientX, event.clientY, event.pointerType === 'touch') : null;
     this.drag = { pointerX: event.clientX, pointerY: event.clientY, origin: this.transform, target, moved: false, move };
   }
 
+  private addFinger(event: PointerEvent): boolean {
+    if (event.isPrimary) this.fingers.clear();
+    this.fingers.set(event.pointerId, this.local(event));
+    if (this.fingers.size === 1) {
+      this.pinch = null;
+      return false;
+    }
+    this.cancelDrag();
+    this.surface.setPointerCapture(event.pointerId);
+    if (this.fingers.size === 2) this.pinch = { origin: this.transform, from: this.fingerPair() };
+    return true;
+  }
+
+  private local(event: PointerEvent): Point {
+    const box = this.surface.getBoundingClientRect();
+    return { x: event.clientX - box.left, y: event.clientY - box.top };
+  }
+
+  private fingerPair(): Pair {
+    const [first, second] = [...this.fingers.values()];
+    return [first, second];
+  }
+
+  private cancelDrag(): void {
+    if (this.drag?.moved) (this.drag.move?.cancel ?? this.drag.move?.end)?.();
+    this.drag = null;
+    this.surface.classList.remove('is-panning', 'is-dragging');
+  }
+
+  private liftFinger(event: PointerEvent): void {
+    if (this.fingers.delete(event.pointerId) && this.fingers.size < 2) this.pinch = null;
+  }
+
   private onPointerMove(event: PointerEvent): void {
+    if (this.fingers.has(event.pointerId)) this.fingers.set(event.pointerId, this.local(event));
+    if (this.pinch) {
+      this.set(pinched(this.pinch.origin, this.pinch.from, this.fingerPair()));
+      return;
+    }
     if (!this.drag) return;
     const { origin, pointerX, pointerY } = this.drag;
-    if (!this.drag.moved && Math.hypot(event.clientX - pointerX, event.clientY - pointerY) < TAP_SLOP) return;
+    if (!this.drag.moved && Math.hypot(event.clientX - pointerX, event.clientY - pointerY) < (event.pointerType === 'touch' ? TOUCH_SLOP : TAP_SLOP)) return;
     if (!this.drag.moved) {
       this.surface.setPointerCapture(event.pointerId);
       this.surface.classList.add(this.drag.move ? 'is-dragging' : 'is-panning');
@@ -108,8 +129,10 @@ export class PanZoom {
   }
 
   private onPointerUp(event: PointerEvent): void {
+    this.liftFinger(event);
+    if (event.type === 'pointercancel') this.cancelDrag();
     if (!this.drag) return;
-    const tapped = !this.drag.moved && event.type === 'pointerup' ? this.drag.target : null;
+    const tapped = this.drag.moved ? null : this.drag.target;
     if (this.drag.moved) this.drag.move?.end?.();
     this.drag = null;
     this.surface.classList.remove('is-panning', 'is-dragging');

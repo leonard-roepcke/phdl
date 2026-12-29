@@ -1,4 +1,4 @@
-import { formatHex, parseHex } from '../util/hex';
+import { formatDecimal, parseHex } from '../util/hex';
 import type { WaveStore } from './store';
 import { wavePalette, type Paint, type WavePalette } from './palette';
 
@@ -140,11 +140,10 @@ function fitText(ctx: CanvasRenderingContext2D, text: string, room: number): str
 }
 
 function drawBusTrace(ctx: CanvasRenderingContext2D, palette: WavePalette, store: WaveStore, view: WaveViewport, row: number, top: number, range: [number, number]): void {
-  const width = store.widths[row];
   for (const segment of busSegments(store, row, range)) {
     const startX = sampleX(segment.start, view);
     const endX = sampleX(segment.end, view);
-    const label = formatHex(parseHex(segment.value), width).replace(/^0x/, '');
+    const label = parseHex(segment.value).toString();
     drawBusSegment(ctx, palette, startX, endX, top, label);
   }
 }
@@ -166,7 +165,7 @@ function drawNames(ctx: CanvasRenderingContext2D, palette: WavePalette, store: W
       useFill(ctx, palette.textDim);
       ctx.fillText(`[${width}]`, 18 + nameWidth, middle);
     }
-    const text = formatHex(parseHex(valueAt(store, hoverIndex, row)), width).replace(/^0x/, '');
+    const text = formatDecimal(parseHex(valueAt(store, hoverIndex, row)));
     ctx.font = font(500, 11, palette.fontMono);
     useFill(ctx, view.hoverSample !== null ? palette.cursor : palette.textDim);
     ctx.fillText(text, NAME_COLUMN - 12 - ctx.measureText(text).width, middle);

@@ -1,7 +1,7 @@
 import type { PortInfo, SchematicView } from '../engine/types';
 import { clear, el, icon, svg } from '../util/dom';
 import { createInputPopover, type InputPopover } from './input-popover';
-import { formatHex, isHigh, parseHex } from '../util/hex';
+import { formatDecimal, formatHex, isHigh, parseHex } from '../util/hex';
 import { ICONS } from '../ui/icons';
 import { layoutView, type Layout, type PlacedNode, type PlacedWire } from './layout';
 import { contentBox, movedWirePath, snapped, type Offset } from './arrange';
@@ -11,7 +11,8 @@ import { VisualLayer } from '../visual/layer';
 import type { RemoveTarget } from '../visual/remove';
 import { renderLayout, type TerminalElements, type WireElements } from './render';
 import { absolutePositions, nodeIdentities, offsetsFromPositions } from './stable';
-import { fitTransform, PanZoom, type DragMove, type Transform } from './viewport';
+import { fitTransform, type Transform } from './transform';
+import { PanZoom, type DragMove } from './viewport';
 
 interface Rendered {
   key: string;
@@ -33,6 +34,7 @@ export interface SchematicCallbacks {
   savedLayout(chip: string): Map<string, Offset> | null;
   onArrange(chip: string, positions: Map<string, Offset> | null): void;
   onVisualAdd(item: PaletteItem, chip: string): void;
+  onVisualUndo(): void;
   onVisualConnect(from: string | null, target: ConnectTarget | null, chip: string): void;
   onVisualDelete(target: RemoveTarget | null, chip: string): void;
   onVisualMove(from: ConnectTarget | null, to: ConnectTarget | null, chip: string): void;
@@ -102,7 +104,7 @@ export class SchematicPanel {
       onConnect: (from, target, chip) => this.callbacks.onVisualConnect(from, target, chip),
       onMove: (from, to, chip) => this.callbacks.onVisualMove(from, to, chip),
       onDelete: (target, chip) => this.callbacks.onVisualDelete(target, chip),
-      onSelect: (selected) => this.palette?.querySelector('.palette-delete')?.classList.toggle('is-disabled', !selected),
+      onSelect: () => this.syncSelection(),
     });
     this.stage = svg('svg', { class: 'schematic-svg' }, [this.world, this.layer.effects]);
     this.crumbs = el('nav', { class: 'crumbs', attrs: { 'aria-label': 'Hierarchy' } });
@@ -117,7 +119,7 @@ export class SchematicPanel {
       this.overlay,
       this.banner,
     ]);
-    this.panZoom = new PanZoom(this.surface, (transform, animate) => this.applyTransform(transform, animate), (target) => this.onTap(target), (target, clientX, clientY) => this.grab(target, clientX, clientY));
+    this.panZoom = new PanZoom(this.surface, (transform, animate) => this.applyTransform(transform, animate), (target) => this.onTap(target), (target, clientX, clientY, touch) => this.grab(target, clientX, clientY, touch));
     document.addEventListener('pointerdown', (event) => {
       if (this.popover && !this.popover.root.contains(event.target as Node) && !(event.target as Element).closest?.('.terminal.is-settable')) this.closePopover();
     });
@@ -159,8 +161,9 @@ export class SchematicPanel {
 
   closePopover(): boolean {
     if (!this.popover) return false;
-    this.popover.root.remove();
+    const { popover } = this;
     this.popover = null;
+    popover.remove();
     return true;
   }
 
@@ -188,7 +191,7 @@ export class SchematicPanel {
     const box = this.surface.getBoundingClientRect();
     if (box.width < 10 || box.height < 10) return;
     const content = contentBox(this.rendered.layout, this.rendered.offsets);
-    const transform = fitTransform(content.width, content.height, box.width, box.height);
+    const transform = fitTransform(content.width, content.height, box.width, box.height - (this.palette?.offsetHeight ?? 0));
     this.panZoom.set({ ...transform, tx: transform.tx - content.left * transform.scale, ty: transform.ty - content.top * transform.scale }, animate);
     this.surface.dataset.fitted = 'true';
   }
@@ -264,25 +267,45 @@ export class SchematicPanel {
   }
 
   setVisual(enabled: boolean, chips: PaletteChip[]): void {
+    const toggled = enabled !== this.visual;
     this.visual = enabled;
     this.paletteChips = chips;
     this.root.classList.toggle('is-visual', enabled);
     this.renderPalette();
+    if (toggled) this.refitIfUntouched();
   }
 
   private renderPalette(): void {
+    const scrolled = this.palette?.firstElementChild?.scrollLeft ?? 0;
     this.palette?.remove();
     this.palette = null;
     this.paletteFor = this.view?.chip ?? '';
     if (!this.visual || !this.view) return;
     const chip = this.view.chip;
     const others = this.paletteChips.filter((candidate) => candidate.name !== chip);
-    this.palette = createPalette(others, (item) => this.callbacks.onVisualAdd(item, chip), () => this.layer.deleteSelected());
-    this.palette.querySelector('.palette-delete')?.classList.toggle('is-disabled', !this.layer.hasSelection);
+    this.palette = createPalette(others, {
+      onAdd: (item) => this.callbacks.onVisualAdd(item, chip),
+      onOpen: () => this.navigate(this.selectedPath ?? this.path),
+      onUndo: () => this.callbacks.onVisualUndo(),
+      onDelete: () => this.layer.deleteSelected(),
+    });
     this.root.append(this.palette);
+    if (this.palette.firstElementChild) this.palette.firstElementChild.scrollLeft = scrolled;
+    this.syncSelection();
   }
 
-  private grab(target: Element, clientX: number, clientY: number): DragMove | null {
+  private get selectedPath(): string | undefined {
+    return this.rendered?.groups.get(this.layer.selection ?? '')?.dataset.path;
+  }
+
+  private syncSelection(): void {
+    this.palette?.querySelector('.palette-delete')?.classList.toggle('is-disabled', this.layer.selection === null);
+    this.palette?.querySelector('.palette-open')?.classList.toggle('is-disabled', this.selectedPath === undefined);
+  }
+
+  private grab(target: Element, clientX: number, clientY: number, touch: boolean): DragMove | null {
+    const nearby = this.visual && touch ? this.layer.grabNearPort(this.toWorld(clientX, clientY)) : null;
+    if (nearby) return nearby;
     const wire = this.visual ? target.closest<SVGGElement>('.wire')?.dataset.index : undefined;
     if (wire !== undefined) return this.layer.grabWire(Number(wire), this.toWorld(clientX, clientY));
     const input = this.visual ? target.closest<SVGElement>('.port-in') : null;
@@ -341,12 +364,12 @@ export class SchematicPanel {
       elements.group.classList.toggle('is-high', high);
       elements.xray.classList.toggle('is-high', high);
       if (!elements.label || !elements.labelBox) return;
-      const text = formatHex(parseHex(edge.value), edge.width);
+      const text = formatDecimal(parseHex(edge.value));
       if (elements.label.textContent === text) return;
       elements.label.textContent = text;
       elements.labelBox.setAttribute('width', String(labelWidth(text)));
     });
-    for (const port of view.ports) this.updateTerminal(`${port.dir}:${port.name}`, port.value, port.width);
+    for (const port of view.ports) this.updateTerminal(`${port.dir}:${port.name}`, port.value);
     this.portValues = new Map(view.ports.filter((port) => port.dir === 'in').map((port) => [port.name, port.value]));
     if (this.popover) this.popover.update(parseHex(this.portValues.get(this.popover.port.name)));
   }
@@ -384,7 +407,7 @@ export class SchematicPanel {
   private commitInput(port: PortInfo, value: bigint): void {
     const hex = formatHex(value, port.width);
     this.portValues.set(port.name, hex);
-    this.updateTerminal(`in:${port.name}`, hex, port.width);
+    this.updateTerminal(`in:${port.name}`, hex);
     this.popover?.update(value);
     this.callbacks.onInput(port.name, hex, port.width);
   }
@@ -397,6 +420,7 @@ export class SchematicPanel {
     popover.update(parseHex(this.portValues.get(port.name)));
     popover.root.dataset.anchor = terminal.dataset.id ?? '';
     this.placePopover();
+    popover.focus();
     requestAnimationFrame(() => popover.root.classList.add('is-open'));
   }
 
@@ -407,12 +431,12 @@ export class SchematicPanel {
     this.popover.place(terminal.group.getBoundingClientRect(), this.root.getBoundingClientRect());
   }
 
-  private updateTerminal(id: string, value: string | undefined, width: number): void {
+  private updateTerminal(id: string, value: string | undefined): void {
     const terminal = this.rendered?.terminals.get(id);
     if (!terminal?.valueText) return;
     const high = isHigh(value);
     terminal.group.classList.toggle('is-high', high);
-    terminal.valueText.textContent = width === 1 ? (high ? '1' : '0') : formatHex(parseHex(value), width).replace(/^0x/, '');
+    terminal.valueText.textContent = formatDecimal(parseHex(value));
   }
 
   private applyTransform(transform: Transform, animate: boolean): void {
@@ -437,7 +461,7 @@ export class SchematicPanel {
 
   private onKey(event: KeyboardEvent): void {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
-    if (this.visual && this.layer.hasSelection && (event.key === 'Delete' || event.key === 'Backspace')) {
+    if (this.visual && this.layer.selection !== null && (event.key === 'Delete' || event.key === 'Backspace')) {
       event.preventDefault();
       event.stopPropagation();
       this.layer.deleteSelected();

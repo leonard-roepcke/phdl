@@ -176,16 +176,18 @@ export const DOC_SECTIONS: DocSection[] = [
   {
     id: 'visual',
     title: 'Visual editing',
-    lead: 'Turn on Visual in the status bar to build circuits in the schematic; the code is written for you.',
+    lead: 'Turn on Visual in the menu to build circuits in the schematic; the code is written for you.',
     blocks: [
       { type: 'table', rows: [
         ['+ Input · + Output', 'add a port to the chip shown in the schematic'],
         ['AND … NOT · + Chip', 'add a gate or an instance of another chip'],
-        ['+ New block', 'name your own block; it is placed here, double-click it to build what is inside'],
+        ['+ New block', 'name your own block; it is placed here, select it and press Open (or double-click it) to build what is inside'],
         ['drag output → input', 'connect them; the target port glows when you are close enough'],
-        ['click · Delete', 'select a block and remove it'],
+        ['tap a block', 'select it; Open shows its inside, the bin removes it'],
         ['drag a wire\'s end', 'move it to another input, or drop it in empty space to remove it'],
-        ['Ctrl + Z in the editor', 'undo the last visual change'],
+        ['undo arrow', 'undo the last change (or Ctrl + Z in the editor)'],
+        ['two fingers', 'zoom and move the schematic on a touchscreen'],
+        ['touch without a keyboard', 'keys for block names and a number pad for inputs appear on screen'],
       ] },
       { type: 'text', html: 'New parts start with open inputs, written <code>_</code>. Connected gates are written as operators (<code>out = a | b</code>). Select a block and press <kbd>Delete</kbd> to remove it; whatever it fed becomes <code>_</code>. Adding or removing a port also updates every place that calls the chip. Only named signals can be wired; give an expression a name in the code first.' },
     ],

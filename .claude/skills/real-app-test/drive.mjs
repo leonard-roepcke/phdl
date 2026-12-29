@@ -90,7 +90,43 @@ async function reload() {
   await wait(1500);
 }
 
+const touch = (type, points) => send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+
+async function tap(selector) {
+  await evaluate(`document.querySelector(${JSON.stringify(selector)})?.scrollIntoView({ block: 'nearest', inline: 'nearest' })`);
+  const point = await centerOf(selector);
+  await touch('touchStart', [point]);
+  await touch('touchEnd', []);
+  await wait(500);
+}
+
+async function touchDrag(spec) {
+  const [fromSelector, toSelector] = spec.split('=>');
+  const from = await centerOf(fromSelector);
+  const to = toSelector.startsWith('+') ? toSelector.slice(1).split(':').map((delta, i) => from[i] + Number(delta)) : await centerOf(toSelector);
+  await touch('touchStart', [from]);
+  for (let step = 1; step <= 12; step++) {
+    await touch('touchMove', [from.map((start, i) => start + ((to[i] - start) * step) / 12)]);
+    await wait(16);
+  }
+  await touch('touchEnd', []);
+  await wait(1200);
+}
+
+async function pinch(factor) {
+  const [x, y] = await centerOf('.schematic-surface');
+  const fingers = (gap) => [[x - gap, y], [x + gap, y]];
+  await touch('touchStart', fingers(60).slice(0, 1));
+  await touch('touchStart', fingers(60));
+  for (let step = 1; step <= 10; step++) await touch('touchMove', fingers(60 * (1 + ((factor - 1) * step) / 10)));
+  await touch('touchEnd', []);
+  await wait(400);
+}
+
 async function click(id) {
+  if (id.startsWith('tap:')) return tap(id.slice(4));
+  if (id.startsWith('touchdrag:')) return touchDrag(id.slice(10));
+  if (id.startsWith('pinch:')) return pinch(Number(id.slice(6)));
   if (id.startsWith('wait:')) return wait(Number(id.slice(5)));
   if (id.startsWith('drag:')) return drag(id.slice(5));
   if (id === 'rects') return console.log('  rects:', await rects());
@@ -109,6 +145,7 @@ async function click(id) {
 
 const [viewWidth, viewHeight] = (process.env.VIEWPORT ?? '1600x1000').split('x').map(Number);
 await send('Emulation.setDeviceMetricsOverride', { width: viewWidth, height: viewHeight, deviceScaleFactor: 1, mobile: false });
+if (process.env.TOUCH) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
 await send('Page.enable');
 const preset = process.env.PRESET_STORAGE ? readFileSync(process.env.PRESET_STORAGE, 'utf8') : '{}';
 await send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('phdl.welcomed.v1', '1'); if (!sessionStorage.getItem('preset')) { sessionStorage.setItem('preset', '1'); for (const [key, value] of Object.entries(${preset})) localStorage.setItem(key, value); }` });

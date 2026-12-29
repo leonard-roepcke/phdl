@@ -20,44 +20,25 @@ body[data-experience='beginner'] .pane-collapse {
 }
 
 .welcome-card {
-  width: min(720px, 100%);
-  max-height: calc(100dvh - 48px);
-  padding: 32px;
-  overflow-y: auto;
-}
-
-.welcome-brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--text-0);
-}
-
-.welcome-card h1 {
-  margin: 20px 0;
-  font-family: var(--mn-font-display);
-  font-size: 28px;
-  line-height: 1.2;
-  color: var(--text-0);
-}
-
-.welcome-choices {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
+  width: min(600px, 100%);
+  padding: 16px;
 }
 
 .welcome-choice {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  padding: 18px;
-  text-align: left;
-  color: var(--text-2);
-  background: var(--surface-1);
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-height: 150px;
+  padding: 16px;
+  font-size: 16px;
+  font-weight: 600;
+  text-align: center;
+  color: var(--text-0);
   border: var(--mn-border) solid var(--border-strong);
   border-radius: var(--radius-lg);
 }
@@ -72,15 +53,9 @@ body[data-experience='beginner'] .pane-collapse {
   color: var(--accent);
 }
 
-.welcome-choice strong {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--text-0);
-}
-
-.welcome-foot {
-  margin: 18px 0 0;
-  color: var(--text-3);
+.welcome-choice .icon svg {
+  width: 28px;
+  height: 28px;
 }
 
 .settings-card {
@@ -281,11 +256,11 @@ body[data-experience='beginner'] .pane-collapse {
 
 @media (max-width: 760px) {
   .welcome-card {
-    padding: 20px;
+    grid-template-columns: 1fr;
   }
 
-  .welcome-choices {
-    grid-template-columns: 1fr;
+  .welcome-choice {
+    min-height: 96px;
   }
 
   .path-card {

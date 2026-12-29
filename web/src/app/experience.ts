@@ -17,22 +17,12 @@ const FEATURES: Record<Experience, readonly Feature[]> = {
   pro: [...NORMAL.filter((feature) => feature !== 'path'), 'statusbar', 'vim', 'benchmark'],
 };
 
-const START: Record<Experience, Workspace> = {
-  beginner: { panes: { code: false, schematic: true, waveform: false }, bars: { topbar: false, statusbar: false } },
-  normal: { panes: { code: false, schematic: true, waveform: false }, bars: { topbar: false, statusbar: false } },
-  pro: { panes: { code: true, schematic: true, waveform: true }, bars: { topbar: true, statusbar: true } },
-};
-
 export function parseExperience(raw: string | null): Experience | null {
   return raw !== null && raw in FEATURES ? (raw as Experience) : null;
 }
 
 export function has(experience: Experience, feature: Feature): boolean {
   return FEATURES[experience].includes(feature);
-}
-
-export function startWorkspace(experience: Experience): Workspace {
-  return START[experience];
 }
 
 export function allowedWorkspace(experience: Experience, { panes, bars }: Workspace): Workspace {

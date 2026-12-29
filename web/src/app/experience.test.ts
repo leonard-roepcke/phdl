@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { allowedWorkspace, has, parseExperience, startWorkspace } from './experience.ts';
+import { allowedWorkspace, has, parseExperience } from './experience.ts';
 
 const EVERYTHING = { panes: { code: true, schematic: false, waveform: true }, bars: { topbar: true, statusbar: true } };
 
 test('beginners only ever see the schematic', () => {
-  assert.deepEqual(allowedWorkspace('beginner', EVERYTHING), startWorkspace('beginner'));
+  assert.deepEqual(allowedWorkspace('beginner', EVERYTHING), { panes: { code: false, schematic: true, waveform: false }, bars: { topbar: false, statusbar: false } });
 });
 
 test('normal users keep their panes but get no gate count bar', () => {

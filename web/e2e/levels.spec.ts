@@ -17,7 +17,7 @@ for (const level of ['beginner', 'normal', 'pro'] as const) {
     await expect(settings).toBeVisible();
     await expect(settings.getByLabel('Vim keys')).toBeVisible({ visible: level === 'pro' });
     await expect(settings.getByLabel('Visual editing')).toBeVisible({ visible: level !== 'beginner' });
-    await expect(page.locator('.waveform')).toBeVisible({ visible: level === 'pro' });
+    for (const extra of ['.waveform', '.editor-pane', '.topbar', '.statusbar']) await expect(page.locator(extra)).toBeHidden();
   });
 }
 
@@ -28,6 +28,9 @@ test('the level can be changed in the settings and is remembered', async ({ page
   await openMenu(page);
   await page.locator('[data-entry="settings"]').click();
   await page.locator('.settings-card').getByText('Pro', { exact: true }).click();
+  await expect(page.locator('.waveform')).toBeHidden();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Alt+3');
   await expect(page.locator('.waveform')).toBeVisible();
   await page.reload();
   await expect(page.locator('.waveform')).toBeVisible();

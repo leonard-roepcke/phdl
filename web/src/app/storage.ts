@@ -8,9 +8,9 @@ const EXPERIENCE_KEY = 'phdl.experience.v1';
 const PATH_KEY = 'phdl.path.v1';
 const VIM_KEY = 'phdl.vim.v1';
 const VISUAL_KEY = 'phdl.visual.v2';
-const PANES_KEY = 'phdl.panes.v2';
-const TOPBAR_KEY = 'phdl.topbar.v1';
-const STATUSBAR_KEY = 'phdl.statusbar.v1';
+const PANES_KEY = 'phdl.panes.v3';
+const TOPBAR_KEY = 'phdl.topbar.v2';
+const STATUSBAR_KEY = 'phdl.statusbar.v2';
 const LARGE_TERMINALS_KEY = 'phdl.largeterminals.v1';
 const WIRE_VALUES_KEY = 'phdl.wirevalues.v1';
 

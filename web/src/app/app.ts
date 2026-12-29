@@ -12,7 +12,7 @@ import { toast } from '../ui/toast';
 import { DEFAULT_SPEED_INDEX, SPEED_STEPS, formatCount, formatHz, speedLabel } from '../ui/speed';
 import { createShell, type Bars, type Shell } from './shell';
 import { DEFAULT_EXAMPLE, EXAMPLES, type Example } from './examples';
-import { allowedWorkspace, has, startWorkspace, type Experience } from './experience';
+import { allowedWorkspace, has, type Experience } from './experience';
 import { createSettings, type Settings } from '../ui/settings';
 import { showNeeded } from '../ui/needs';
 import { PathController } from '../path/controller';
@@ -563,7 +563,7 @@ export class App {
     this.experience = level;
     saveExperience(level);
     this.pause();
-    this.applyExperience(startWorkspace(level));
+    this.applyExperience(allowedWorkspace(level, { panes: this.panes, bars: this.bars }));
     void this.compileNow();
   }
 

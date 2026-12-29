@@ -30,7 +30,7 @@ No flash on visual edits (manual regression check, needs real CSS animations): w
 `wait:1500,eval:document.querySelector(".world").onanimationstart=()=>{window.replayed=true},css:.palette-button.is-port,wait:1200,eval:String(window.replayed)`.
 It must print `"undefined"`; `"true"` means adding an input replays the entry fade-in on the whole schematic.
 
-Levels: `LEVEL=beginner|normal|pro` sets the user level (default normal); `FIRST_VISIT=1` shows the level chooser instead. Pro starts with code, waveform and run controls open.
+Levels: `LEVEL=beginner|normal|pro` sets the user level (default normal); `FIRST_VISIT=1` shows the level chooser instead. Every level starts with only the schematic; the menu opens the rest.
 
 Browser tests: `cd web && npm run build && npm run e2e` (add `-- --project=firefox`). They play every puzzle by dragging wires. Run only one Playwright process at a time, two delete each other's results. WebKit does not run on Arch; CI covers it.
 

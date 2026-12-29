@@ -1,3 +1,5 @@
 node_modules
 dist
 public/phdl_engine.wasm
+test-results
+playwright-report

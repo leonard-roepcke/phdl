@@ -4,10 +4,10 @@ import { createInputPopover, type InputPopover } from './input-popover';
 import { formatDecimal, formatHex, isHigh, parseHex } from '../util/hex';
 import { ICONS } from '../ui/icons';
 import { layoutView, type Layout, type PlacedNode, type PlacedWire } from './layout';
-import { contentBox, movedWirePath, snapped, type Offset } from './arrange';
+import { movedWirePath, snapped, type Offset } from './arrange';
 import type { ConnectTarget, PortTarget } from '../visual/edit';
 import { createNameField } from '../ui/name-field';
-import { createPalette, showWidth, type PaletteChip, type PaletteItem } from '../visual/palette';
+import { ALL_PARTS, createPalette, showWidth, type PaletteChip, type PaletteItem, type PaletteParts } from '../visual/palette';
 import { VisualLayer } from '../visual/layer';
 import type { RemoveTarget } from '../visual/remove';
 import { renderLayout, type TerminalElements, type WireElements } from './render';
@@ -15,7 +15,7 @@ import { absolutePositions, nodeIdentities, offsetsFromPositions } from './stabl
 import { fitTransform, type Transform } from './transform';
 import { DEFAULT_WIRE_VALUES, showsWireValues, type WireValues } from './wire-values';
 import { PanZoom, type DragMove } from './viewport';
-import { keepVisible, wireBoxes, type Box } from './visible';
+import { boundsOf, keepVisible, wireBoxes, type Box } from './visible';
 
 interface Rendered {
   key: string;
@@ -42,13 +42,16 @@ export interface SchematicCallbacks {
   onVisualUndo(): void;
   onVisualWidth(port: PortTarget, width: number, chip: string): void;
   onNewChip(name: string): void;
-  onVisualConnect(from: string | null, target: ConnectTarget | null, chip: string): void;
+  onVisualConnect(from: string | null, target: ConnectTarget | null, chip: string, width: number): void;
   onVisualDelete(target: RemoveTarget | null, chip: string): void;
-  onVisualMove(from: ConnectTarget | null, to: ConnectTarget | null, chip: string): void;
+  onVisualMove(from: ConnectTarget | null, to: ConnectTarget | null, chip: string, width: number): void;
 }
 
 const LARGE_TERMINAL_SCALE = 1.8;
 const NEW_CHIP = '+new';
+const FAR_SCALE = 0.35;
+const FAR_WIRES = 100;
+const FIT_MARGIN = 20;
 
 function structureKey(view: SchematicView): string {
   const nodes = view.nodes.map((node) => `${node.id}:${node.kind}:${node.inputs.length}/${node.outputs.length}`).join(',');
@@ -93,6 +96,8 @@ export class SchematicPanel {
   private palette: HTMLElement | null = null;
   private paletteChips: PaletteChip[] = [];
   private paletteFor = '';
+  private parts: PaletteParts = ALL_PARTS;
+  private guide: HTMLElement | null = null;
   private nextWidth = 1;
   private readonly layer: VisualLayer;
   private settable = new Map<string, PortInfo>();
@@ -112,8 +117,8 @@ export class SchematicPanel {
       offsets: this.rendered?.offsets ?? new Map(),
       scale: this.panZoom.current.scale,
     }), {
-      onConnect: (from, target, chip) => this.callbacks.onVisualConnect(from, target, chip),
-      onMove: (from, to, chip) => this.callbacks.onVisualMove(from, to, chip),
+      onConnect: (from, target, chip, width) => this.callbacks.onVisualConnect(from, target, chip, width),
+      onMove: (from, to, chip, width) => this.callbacks.onVisualMove(from, to, chip, width),
       onDelete: (target, chip) => this.callbacks.onVisualDelete(target, chip),
       onSelect: () => this.syncSelection(),
     });
@@ -199,9 +204,11 @@ export class SchematicPanel {
     if (!this.rendered) return;
     const box = this.surface.getBoundingClientRect();
     if (box.width < 10 || box.height < 10) return;
-    const content = contentBox(this.rendered.layout, this.rendered.offsets);
-    const transform = fitTransform(content.width, content.height, box.width, box.height - (this.palette?.offsetHeight ?? 0));
-    this.panZoom.set({ ...transform, tx: transform.tx - content.left * transform.scale, ty: transform.ty - content.top * transform.scale }, animate);
+    this.drawnBoxes ??= this.measureBoxes();
+    const content = boundsOf(this.drawnBoxes, FIT_MARGIN);
+    const space = this.guideSpace(box);
+    const transform = fitTransform(content.width, content.height, box.width - space.x, Math.max(160, box.height - (this.palette?.offsetHeight ?? 0) - space.y));
+    this.panZoom.set({ ...transform, tx: space.x + transform.tx - content.left * transform.scale, ty: space.y + transform.ty - content.top * transform.scale }, animate);
     this.surface.dataset.fitted = 'true';
   }
 
@@ -282,10 +289,25 @@ export class SchematicPanel {
     if (this.view) this.updateValues(this.view);
   }
 
-  setVisual(enabled: boolean, chips: PaletteChip[]): void {
+  setGuide(guide: HTMLElement | null): void {
+    if (guide === this.guide) return;
+    this.guide?.remove();
+    this.guide = guide;
+    if (guide) this.root.append(guide);
+    this.refitIfUntouched();
+  }
+
+  private guideSpace(box: DOMRect): Offset {
+    const guide = this.guide?.getBoundingClientRect();
+    if (!guide) return { x: 0, y: 0 };
+    return guide.width < box.width / 2 ? { x: guide.right - box.left, y: 0 } : { x: 0, y: guide.bottom - box.top };
+  }
+
+  setVisual(enabled: boolean, chips: PaletteChip[], parts: PaletteParts = ALL_PARTS): void {
     const toggled = enabled !== this.visual;
     this.visual = enabled;
     this.paletteChips = chips;
+    this.parts = parts;
     this.root.classList.toggle('is-visual', enabled);
     this.renderPalette();
     if (toggled) this.refitIfUntouched();
@@ -299,7 +321,7 @@ export class SchematicPanel {
     if (!this.visual || !this.view) return;
     const chip = this.view.chip;
     const others = this.paletteChips.filter((candidate) => candidate.name !== chip);
-    this.palette = createPalette(others, {
+    this.palette = createPalette(others, this.parts, {
       onAdd: (item) => this.callbacks.onVisualAdd(item, chip),
       onWidth: (width) => this.changeWidth(width, chip),
       onOpen: () => this.openBlock(this.selectedPath),
@@ -496,6 +518,7 @@ export class SchematicPanel {
 
   private applyTransform(transform: Transform, animate: boolean): void {
     this.world.classList.toggle('animating', animate);
+    this.world.classList.toggle('is-far', transform.scale < FAR_SCALE && (this.rendered?.layout.wires.length ?? 0) > FAR_WIRES);
     this.world.style.transform = `translate(${transform.tx}px, ${transform.ty}px) scale(${transform.scale})`;
     this.layer.effects.style.transform = this.world.style.transform;
     const grid = 22 * transform.scale;

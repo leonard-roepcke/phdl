@@ -309,13 +309,12 @@
   position: absolute;
   left: 10px;
   bottom: 10px;
-  right: 230px;
   z-index: 6;
   display: flex;
   align-items: center;
   gap: 3px;
   width: fit-content;
-  max-width: calc(100% - 240px);
+  max-width: calc(100% - 20px);
   padding: 3px;
   border: var(--mn-border) solid var(--border);
   border-radius: 10px;
@@ -784,8 +783,6 @@
 @media (max-width: 760px) {
   .visual-palette {
     right: 10px;
-    bottom: 62px;
-    max-width: calc(100% - 20px);
   }
 }
 

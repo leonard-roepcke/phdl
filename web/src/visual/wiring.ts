@@ -16,6 +16,11 @@ export function sourceExpr(view: SchematicView, node: string, port: string): str
   return found.name ?? null;
 }
 
+export function sourceWidth(view: SchematicView, node: string, port: string): number {
+  if (node.startsWith('in:')) return view.ports.find((candidate) => candidate.dir === 'in' && candidate.name === node.slice(3))?.width ?? 1;
+  return view.nodes.find((candidate) => candidate.id === node)?.outputs.find((output) => output.name === port)?.width ?? 1;
+}
+
 export function targetRef(view: SchematicView, node: string, port: string): ConnectTarget | null {
   if (node.startsWith('out:')) return { kind: 'output', name: node.slice(4) };
   const found = view.nodes.find((candidate) => candidate.id === node);

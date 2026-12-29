@@ -1,8 +1,11 @@
 import { parseWireValues, type WireValues } from '../schematic/wire-values';
+import { parseProgress, type Progress } from '../path/progress';
+import { parseExperience, type Experience } from './experience';
 import { parseVisibility, type PaneVisibility } from './pane-visibility';
 
 const LAYOUT_KEY = 'phdl.layout.v1';
-const WELCOME_KEY = 'phdl.welcomed.v1';
+const EXPERIENCE_KEY = 'phdl.experience.v1';
+const PATH_KEY = 'phdl.path.v1';
 const VIM_KEY = 'phdl.vim.v1';
 const VISUAL_KEY = 'phdl.visual.v2';
 const PANES_KEY = 'phdl.panes.v2';
@@ -27,8 +30,8 @@ function write(key: string, value: string): void {
   }
 }
 
-export const hasSeenWelcome = (): boolean => read(WELCOME_KEY) === '1';
-export const markWelcomeSeen = (): void => write(WELCOME_KEY, '1');
+export const loadExperience = (): Experience | null => parseExperience(read(EXPERIENCE_KEY));
+export const saveExperience = (level: Experience): void => write(EXPERIENCE_KEY, level);
 export const loadVim = (): boolean => read(VIM_KEY) === '1';
 export const saveVim = (enabled: boolean): void => write(VIM_KEY, enabled ? '1' : '0');
 export const loadVisual = (): boolean => read(VISUAL_KEY) !== '0';
@@ -42,35 +45,26 @@ export const saveStatusbar = (visible: boolean): void => write(STATUSBAR_KEY, vi
 export const loadLargeTerminals = (): boolean => read(LARGE_TERMINALS_KEY) === '1';
 export const saveLargeTerminals = (enabled: boolean): void => write(LARGE_TERMINALS_KEY, enabled ? '1' : '0');
 
-export function loadWireValues(): WireValues {
+function readJson(key: string): unknown {
   try {
-    return parseWireValues(JSON.parse(read(WIRE_VALUES_KEY) ?? 'null'));
+    return JSON.parse(read(key) ?? 'null');
   } catch {
-    return parseWireValues(null);
+    return null;
   }
 }
 
+export const loadProgress = (): Progress => parseProgress(readJson(PATH_KEY));
+export const saveProgress = (progress: Progress): void => write(PATH_KEY, JSON.stringify(progress));
+export const loadWireValues = (): WireValues => parseWireValues(readJson(WIRE_VALUES_KEY));
 export const saveWireValues = (values: WireValues): void => write(WIRE_VALUES_KEY, JSON.stringify(values));
 
-export function loadPanes(): PaneVisibility {
-  try {
-    return parseVisibility(JSON.parse(read(PANES_KEY) ?? 'null'));
-  } catch {
-    return parseVisibility(null);
-  }
-}
+export const loadPanes = (): PaneVisibility => parseVisibility(readJson(PANES_KEY));
 
 export function savePanes(visibility: PaneVisibility): void {
   write(PANES_KEY, JSON.stringify(visibility));
 }
 
-export function loadLayout(): Record<string, number> {
-  try {
-    return JSON.parse(read(LAYOUT_KEY) ?? '{}') as Record<string, number>;
-  } catch {
-    return {};
-  }
-}
+export const loadLayout = (): Record<string, number> => (readJson(LAYOUT_KEY) ?? {}) as Record<string, number>;
 
 export function saveLayout(layout: Record<string, number>): void {
   write(LAYOUT_KEY, JSON.stringify(layout));

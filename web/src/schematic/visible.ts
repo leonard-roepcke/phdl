@@ -45,6 +45,15 @@ export function wireBoxes(path: string): Box[] {
   }));
 }
 
+export function boundsOf(boxes: Box[], margin: number): Box {
+  const extreme = (pick: (box: Box) => number, better: (one: number, other: number) => number) => boxes.reduce((best, box) => better(best, pick(box)), pick(boxes[0] ?? { left: 0, top: 0, width: 0, height: 0 }));
+  const left = extreme((box) => box.left, Math.min) - margin;
+  const top = extreme((box) => box.top, Math.min) - margin;
+  const right = extreme((box) => box.left + box.width, Math.max) + margin;
+  const bottom = extreme((box) => box.top + box.height, Math.max) + margin;
+  return { left, top, width: right - left, height: bottom - top };
+}
+
 function shiftIntoView(low: number, high: number, size: number): number {
   const edge = Math.min(EDGE, size / 4);
   if (high < edge) return edge - high;

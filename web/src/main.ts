@@ -4,6 +4,7 @@ import './styles/panels.css';
 import './styles/overlays.css';
 import './styles/files.css';
 import './styles/interact.css';
+import './styles/path.css';
 import { watchKeyboardPresence } from './ui/keyboard-presence';
 import { App, sharedDesign } from './app/app';
 

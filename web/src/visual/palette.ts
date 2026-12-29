@@ -55,6 +55,14 @@ function widthPicker(onWidth: (width: number) => void): HTMLSelectElement {
   return select;
 }
 
+export interface PaletteParts {
+  gates: string[] | null;
+  chips: string[] | null;
+  widths: boolean;
+}
+
+export const ALL_PARTS: PaletteParts = { gates: null, chips: null, widths: true };
+
 export interface PaletteActions {
   onAdd(item: PaletteItem): void;
   onWidth(width: number): void;
@@ -63,24 +71,30 @@ export interface PaletteActions {
   onDelete(): void;
 }
 
-export function createPalette(chips: PaletteChip[], { onAdd, onWidth, onOpen, onUndo, onDelete }: PaletteActions): HTMLElement {
+export function createPalette(chips: PaletteChip[], parts: PaletteParts, { onAdd, onWidth, onOpen, onUndo, onDelete }: PaletteActions): HTMLElement {
   const button = (label: string, title: string, item: PaletteItem) =>
     el('button', { class: 'palette-button', title, on: { click: () => onAdd(item) } }, [label]);
   const width = widthPicker(onWidth);
   const portButton = (kind: 'input' | 'output', label: string) =>
     el('button', { class: 'palette-button is-port', title: `Add an ${kind} with the chosen number of bits`, on: { click: () => onAdd({ kind, width: Number(width.value) }) } }, [label]);
-  const gates = Object.entries(GATE_CALLEES).map(([callee, gate]) => button(gate.label, `Add a ${gate.label} gate`, { kind: 'part', callee, args: gate.args }));
+  const gates = Object.entries(GATE_CALLEES).filter(([callee]) => parts.gates?.includes(callee) ?? true).map(([callee, gate]) => button(gate.label, `Add a ${gate.label} gate`, { kind: 'part', callee, args: gate.args }));
+  const fixedChips = (names: string[]) => names.flatMap((name) => {
+    const chip = chips.find((candidate) => candidate.name === name);
+    return chip ? [button(name, `Add ${name}`, { kind: 'part', callee: name, args: chip.inputs })] : [];
+  });
   return el('div', { class: 'visual-palette' }, [
     el('div', { class: 'palette-parts' }, [
       el('div', { class: 'palette-title', title: 'Add parts with these buttons, drag from an output dot to an input dot to connect them, select a block to open or delete it. The code updates as you go.' }, [icon(ICONS.pencil), el('span', { text: 'Build' })]),
-      portButton('input', '+ Input'),
-      portButton('output', '+ Output'),
-      width,
-      el('div', { class: 'palette-divider' }),
-      ...gates,
-      el('div', { class: 'palette-divider' }),
-      blockCreator(onAdd),
-      chipPicker(chips, onAdd),
+      ...(parts.chips ? [...gates, ...fixedChips(parts.chips)] : [
+        portButton('input', '+ Input'),
+        portButton('output', '+ Output'),
+        parts.widths ? width : null,
+        el('div', { class: 'palette-divider' }),
+        ...gates,
+        el('div', { class: 'palette-divider' }),
+        blockCreator(onAdd),
+        chipPicker(chips, onAdd),
+      ]),
     ]),
     el('div', { class: 'palette-actions' }, [
       el('button', { class: 'palette-button palette-open is-disabled', title: 'Open the selected block (double-click)', on: { click: onOpen } }, ['Open']),

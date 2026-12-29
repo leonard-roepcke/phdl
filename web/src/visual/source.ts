@@ -148,3 +148,9 @@ export function withoutSpareWires(source: string): string {
 export function updateCallers(lines: string[], header: number, update: (line: string) => string): string[] {
   return lines.map((line, i) => (i === header || /^\s*#/.test(line) ? line : update(line)));
 }
+
+export function withoutChip(source: string, chip: string): string {
+  const block = findBlock(source, chip);
+  if (!block) return source;
+  return [...block.lines.slice(0, block.header), ...block.lines.slice(block.last + 1)].join('\n').replace(/\n{3,}/g, '\n\n');
+}

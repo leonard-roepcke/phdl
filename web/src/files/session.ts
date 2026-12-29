@@ -125,6 +125,15 @@ export class ProjectSession {
     return name;
   }
 
+  renameStored(id: string, desired: string): string | null {
+    if (this.stored && id === this.current.id) return this.rename(desired);
+    const project = this.find(id);
+    if (!project) return null;
+    const name = uniqueProjectName(this.index.projects, desired, id);
+    this.commit(putProject(this.index, { ...project, name }));
+    return name;
+  }
+
   create(project: Project): Opened {
     this.flush();
     const added = addProject(this.index, project);

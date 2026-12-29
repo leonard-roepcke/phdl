@@ -163,7 +163,26 @@ function rewired(rhs: string, target: ConnectTarget, from: string): { rhs: strin
   return { rhs: formatGate({ callee: gate.callee, args }), detached: parseGate(value) ? value : null };
 }
 
-export function connect(source: string, chip: string, from: string, target: ConnectTarget): EditResult {
+function isDeclared(block: ChipBlock, name: string): boolean {
+  const pattern = new RegExp(`^\\s+${name}\\s*:`);
+  return block.lines.slice(block.header + 1, block.last + 1).some((line) => pattern.test(line));
+}
+
+function declareLoop(block: ChipBlock, lines: string[], from: string, target: string, width: number): string[] {
+  const scope = blockAt(lines, block.header);
+  const [name, port] = from.split('.');
+  const definition = assignmentLine(scope, name);
+  const use = assignmentLine(scope, target);
+  const isOutput = headerPorts(scope)?.outputs.includes(name) ?? false;
+  if (definition < 0 || use < 0 || definition < use || isOutput || isDeclared(scope, name)) return lines;
+  const type = width === 1 ? 'Wire' : `Wire[${width}]`;
+  const wire = port ? uniqueName(scope, port) : name;
+  const used = lines.map((line, i) => (port && i === use ? line.replace(new RegExp(`\\b${name}\\.${port}\\b`, 'g'), wire) : line));
+  const alias = port ? [`${block.indent}${wire} = ${from}`] : [];
+  return [...used.slice(0, block.header + 1), `${block.indent}${wire}: ${type}`, ...used.slice(block.header + 1, definition + 1), ...alias, ...used.slice(definition + 1)];
+}
+
+export function connect(source: string, chip: string, from: string, target: ConnectTarget, width = 1): EditResult {
   const block = findBlock(source, chip);
   if (!block) return failure(`chip ${chip} not found`);
   if (/^[\w.]+$/.test(from) && !namesIn(block).has(from.split('.')[0])) return failure(`'${from}' is not a named signal of ${chip}`);
@@ -180,7 +199,7 @@ export function connect(source: string, chip: string, from: string, target: Conn
     at = line + 1;
   }
   const inlined = target.kind === 'output' ? inlineIntoOutput(block, lines, at, from) : null;
-  return withLines(inlined ?? hoistSource(block, lines, from, at));
+  return withLines(inlined ?? declareLoop(block, hoistSource(block, lines, from, at), from, target.name, width));
 }
 
 interface Detached {
@@ -210,10 +229,10 @@ export function disconnect(source: string, chip: string, target: ConnectTarget):
   return withLines(keepAsBlock(block, detached.lines, detached.line, detached.gate));
 }
 
-export function moveConnection(source: string, chip: string, from: ConnectTarget, to: ConnectTarget): EditResult {
+export function moveConnection(source: string, chip: string, from: ConnectTarget, to: ConnectTarget, width = 1): EditResult {
   const block = findBlock(source, chip);
   const detached = block ? detach(block, from) : null;
   if (!block || !detached) return failure(`can't move the connection into '${from.name}' visually`);
   if (detached.value === OPEN) return failure('nothing is connected there');
-  return connect(detached.lines.join('\n'), chip, detached.value, to);
+  return connect(detached.lines.join('\n'), chip, detached.value, to, width);
 }

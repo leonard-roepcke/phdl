@@ -5,8 +5,8 @@ import type {
   HistoryChunk,
   SchematicView,
   SimState,
-} from './types';
-import { parseHex, splitU64 } from '../util/hex';
+} from './types.ts';
+import { parseHex, splitU64 } from '../util/hex.ts';
 
 interface RawExports {
   memory: WebAssembly.Memory;
@@ -55,7 +55,11 @@ export async function loadWasmCore(bytes: ArrayBuffer): Promise<WasmCore> {
 export class WasmCore implements EngineCore {
   readonly kind = 'wasm' as const;
 
-  constructor(private readonly raw: RawExports) {}
+  private readonly raw: RawExports;
+
+  constructor(raw: RawExports) {
+    this.raw = raw;
+  }
 
   compile(source: string): CompileResult {
     this.withString(source, (ptr, len) => this.raw.compile(ptr, len));

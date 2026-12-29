@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { keepVisible, wireBoxes } from './visible.ts';
+import { boundsOf, keepVisible, wireBoxes } from './visible.ts';
 
 const block = { left: 0, top: 0, width: 100, height: 50 };
 
@@ -30,4 +30,8 @@ test('a wire counts as visible along its whole length but not beside its curve',
   assert.equal(keepVisible(onWire, boxes, 200, 200), onWire);
   const beside = { scale: 1, tx: -100, ty: -1700 };
   assert.notEqual(keepVisible(beside, boxes, 200, 200), beside);
+});
+
+test('the fitted area is exactly what is drawn, plus a margin', () => {
+  assert.deepEqual(boundsOf([block, { left: -50, top: 100, width: 10, height: 10 }], 20), { left: -70, top: -20, width: 190, height: 150 });
 });

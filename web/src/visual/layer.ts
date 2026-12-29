@@ -5,7 +5,7 @@ import type { DragMove } from '../schematic/viewport';
 import { svg } from '../util/dom';
 import type { ConnectTarget } from './edit';
 import type { RemoveTarget } from './remove';
-import { nearestInput, nearestPort, outputPoint, sourceExpr, targetRef, type PortHit } from './wiring';
+import { nearestInput, nearestPort, outputPoint, sourceExpr, sourceWidth, targetRef, type PortHit } from './wiring';
 
 export interface LayerContext {
   view: SchematicView | null;
@@ -15,8 +15,8 @@ export interface LayerContext {
 }
 
 export interface LayerCallbacks {
-  onConnect(from: string | null, target: ConnectTarget | null, chip: string): void;
-  onMove(from: ConnectTarget | null, to: ConnectTarget | null, chip: string): void;
+  onConnect(from: string | null, target: ConnectTarget | null, chip: string, width: number): void;
+  onMove(from: ConnectTarget | null, to: ConnectTarget | null, chip: string, width: number): void;
   onDelete(target: RemoveTarget | null, chip: string): void;
   onSelect(): void;
 }
@@ -81,7 +81,7 @@ export class VisualLayer {
         return;
       }
       this.celebrate(draft, end);
-      this.callbacks.onConnect(sourceExpr(view, node, port), targetRef(view, hit.node, hit.port), view.chip);
+      this.callbacks.onConnect(sourceExpr(view, node, port), targetRef(view, hit.node, hit.port), view.chip, sourceWidth(view, node, port));
     });
   }
 
@@ -115,12 +115,12 @@ export class VisualLayer {
       const to = hit ? targetRef(view, hit.node, hit.port) : null;
       if (hit && !to) {
         draft.remove();
-        this.callbacks.onConnect(wire.from, null, view.chip);
+        this.callbacks.onConnect(wire.from, null, view.chip, wire.width);
         return;
       }
       if (hit) this.celebrate(draft, end);
       else this.discard(draft);
-      this.callbacks.onMove(from, to, view.chip);
+      this.callbacks.onMove(from, to, view.chip, wire.width);
     }, reattach);
   }
 

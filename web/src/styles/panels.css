@@ -38,6 +38,16 @@
   animation-delay: 0.08s;
 }
 
+.world.is-far .port-label,
+.world.is-far .gate-caption,
+.world.is-far .block-caption,
+.world.is-far .chip-sub,
+.world.is-far .wire-slice,
+.world.is-far .port-dot,
+.world.is-far .wire-xray-layer {
+  display: none;
+}
+
 .schematic.is-stale .world {
   opacity: 0.35;
   filter: grayscale(0.6);

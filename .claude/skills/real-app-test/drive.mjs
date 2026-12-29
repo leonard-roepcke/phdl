@@ -148,7 +148,7 @@ await send('Emulation.setDeviceMetricsOverride', { width: viewWidth, height: vie
 if (process.env.TOUCH) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
 await send('Page.enable');
 const preset = process.env.PRESET_STORAGE ? readFileSync(process.env.PRESET_STORAGE, 'utf8') : '{}';
-await send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('phdl.welcomed.v1', '1'); if (!sessionStorage.getItem('preset')) { sessionStorage.setItem('preset', '1'); for (const [key, value] of Object.entries(${preset})) localStorage.setItem(key, value); }` });
+await send('Page.addScriptToEvaluateOnNewDocument', { source: `if (!localStorage.getItem('phdl.experience.v1') && !${Boolean(process.env.FIRST_VISIT)}) localStorage.setItem('phdl.experience.v1', '${process.env.LEVEL ?? 'normal'}'); if (!sessionStorage.getItem('preset')) { sessionStorage.setItem('preset', '1'); for (const [key, value] of Object.entries(${preset})) localStorage.setItem(key, value); }` });
 await send('Page.navigate', { url: process.env.NO_SHARE ? appUrl : `${appUrl}#code=${encoded}` });
 async function until(expression, label) {
   for (let attempt = 0; attempt < 120; attempt++) {

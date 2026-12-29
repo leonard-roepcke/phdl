@@ -12,10 +12,14 @@ import { toast } from '../ui/toast';
 import { DEFAULT_SPEED_INDEX, SPEED_STEPS, formatCount, formatHz, speedLabel } from '../ui/speed';
 import { createShell, type Bars, type Shell } from './shell';
 import { DEFAULT_EXAMPLE, EXAMPLES, type Example } from './examples';
-import { hasSeenWelcome, loadLargeTerminals, loadPanes, loadStatusbar, loadTopbar, loadVim, loadVisual, loadWireValues, markWelcomeSeen, saveLargeTerminals, savePanes, saveStatusbar, saveTopbar, saveVim, saveVisual, saveWireValues } from './storage';
+import { allowedWorkspace, has, startWorkspace, type Experience } from './experience';
+import { createSettings, type Settings } from '../ui/settings';
+import { showNeeded } from '../ui/needs';
+import { PathController } from '../path/controller';
+import { loadExperience, loadLargeTerminals, loadPanes, loadProgress, loadStatusbar, loadTopbar, loadVim, loadVisual, loadWireValues, saveExperience, saveLargeTerminals, savePanes, saveProgress, saveStatusbar, saveTopbar, saveVim, saveVisual, saveWireValues } from './storage';
 import { parseWireValues, type WireValues } from '../schematic/wire-values';
 import { createAppMenu, type AppMenu } from '../ui/app-menu';
-import { menuSections, paneEntryId } from './menu-sections';
+import { menuSections, paneEntryId, type MenuActions } from './menu-sections';
 import { PANE_NAMES, withPaneToggled, type PaneName, type PaneVisibility } from './pane-visibility';
 import { addBlock, addChip, addInput, addOutput, addPart, blockName, connect, disconnect, moveConnection, setPortWidth, type ConnectTarget, type EditResult } from '../visual/edit';
 import { withoutSpareWires } from '../visual/source';
@@ -39,6 +43,7 @@ import { portTable } from '../testing/ports';
 import { defaultChip, definesChip, runsAlone } from './chip-locator';
 
 const COMPILE_DELAY_MS = 380;
+const BEGINNER_HZ = 2;
 const WASM_URL = new URL('phdl_engine.wasm', document.baseURI).href;
 
 function plural(count: number, word: string): string {
@@ -75,7 +80,11 @@ export class App {
   private bars: Bars = { topbar: loadTopbar(), statusbar: loadStatusbar() };
   private compiledOk = false;
   private benchBusy = false;
-  private readonly menu: AppMenu;
+  private readonly menu: AppMenu = createAppMenu();
+  private readonly settings: Settings;
+  private readonly path: PathController;
+  private experience: Experience = loadExperience() ?? 'normal';
+  private checkEngine: Promise<Engine> | null = null;
   private compiledSource = '';
   private openedFrom: string[] = [];
 
@@ -86,22 +95,18 @@ export class App {
       testTemplate: (lang, name) => testTemplate(lang, name, this.design),
       changed: () => this.syncTabNames(),
     }, DEFAULT_EXAMPLE.source);
-    this.menu = createAppMenu(menuSections({
-      togglePane: (pane) => this.togglePane(pane),
-      toggleTopbar: () => this.setManual(!this.manual),
-      toggleStatusbar: () => this.setBars({ ...this.bars, statusbar: !this.bars.statusbar }),
-      toggleLargeTerminals: () => this.setLargeTerminals(!this.largeTerminals),
-      fit: () => this.schematic.fit(),
+    this.settings = createSettings({
+      setExperience: (level) => this.setExperience(level),
+      setLargeTerminals: (enabled) => this.setLargeTerminals(enabled),
+      setVisual: (enabled) => this.setVisual(enabled),
+      setVim: (enabled) => this.setVim(enabled),
+      setStatusbar: (statusbar) => this.setBars({ ...this.bars, statusbar }),
+      setWireValues: (values) => this.setWireValues(parseWireValues({ ...this.wireValues, ...values })),
       resetPositions: () => this.schematic.resetArrangement(),
-      setWireValueMode: (mode) => this.setWireValues(parseWireValues({ ...this.wireValues, mode })),
-      setWireValueLimit: (limit) => this.setWireValues(parseWireValues({ ...this.wireValues, limit })),
       benchmark: () => void this.benchmark(),
-      toggleVim: () => this.setVim(!this.vimEnabled),
-      toggleVisual: () => this.setVisual(!this.visualEnabled),
-      share: () => void this.share(),
-      learn: () => this.docs.toggle(),
-      help: () => this.help.open(),
-    }));
+      shortcuts: () => this.help.open(),
+    });
+    this.path = this.createPath();
     this.topbar = createTopbar(this.files.menu.root, {
       onStep: () => this.step(1),
       onToggleRun: () => this.toggleRun(),
@@ -120,9 +125,9 @@ export class App {
       onVisualUndo: () => { if (!this.editor.undo()) toast('Nothing to undo', 'info'); },
       onVisualWidth: (port, width, chip) => this.applyVisualEdit(chip, (source) => setPortWidth(source, chip, port, width)),
       onNewChip: (name) => this.createChip(name),
-      onVisualConnect: (from, target, chip) => this.onVisualConnect(from, target, chip),
+      onVisualConnect: (from, target, chip, width) => this.onVisualConnect(from, target, chip, width),
       onVisualDelete: (target, chip) => this.onVisualDelete(target, chip),
-      onVisualMove: (from, to, chip) => this.onVisualMove(from, to, chip),
+      onVisualMove: (from, to, chip, width) => this.onVisualMove(from, to, chip, width),
       savedLayout: (chip) => this.files.layoutOf(chip),
       onArrange: (chip, positions) => this.files.saveLayout(chip, positions),
     });
@@ -132,7 +137,7 @@ export class App {
       onOpenExample: (example) => this.loadExample(example),
     }, EXAMPLES);
     this.help = createModal('help-card', helpContent(() => this.help.close()));
-    this.welcome = createWelcome(() => { markWelcomeSeen(); (this.panes.code ? this.editor : this.schematic).focus(); }, () => this.docs.open());
+    this.welcome = createWelcome((level) => this.chooseExperience(level));
     this.shell = createShell({
       editorHead: this.tabs.root,
       topbar: this.topbar.root,
@@ -142,8 +147,9 @@ export class App {
       menu: this.menu.root,
       onHidePane: (pane) => this.togglePane(pane),
     });
-    mount.append(this.shell.root, this.docs.root, this.help.root, this.welcome.root, this.files.browser.modal.root);
+    mount.append(this.shell.root, this.docs.root, this.help.root, this.welcome.root, this.settings.modal.root, this.path.map.modal.root, this.files.browser.modal.root);
     const opened = this.files.openInitial(shared);
+    if (this.path.isPathProject(this.files.project.id)) this.chipChoice.set(this.files.project.id, this.path.savedChip);
     this.editor = createEditor({
       parent: this.shell.editorHost,
       initial: opened.text,
@@ -163,23 +169,20 @@ export class App {
       openChip: (name) => this.design?.chips.some((chip) => chip.name === name) && this.openChip(name),
       language: (name) => this.languageCommand(name),
     });
-    this.setVim(this.vimEnabled);
-    this.setVisual(this.visualEnabled);
-    this.setLargeTerminals(this.largeTerminals);
-    this.setWireValues(this.wireValues);
-    this.setPanes(this.panes);
-    this.setBars(this.bars);
+    this.schematic.setLargeTerminals(this.largeTerminals);
+    this.schematic.setWireValues(this.wireValues);
+    this.applyExperience(allowedWorkspace(this.experience, { panes: this.panes, bars: this.bars }));
     bindPaneNavigation([
       { root: this.shell.editorPane, focus: () => this.editor.focus() },
       { root: this.schematic.root, focus: () => this.schematic.focus() },
       { root: this.waveform.root, focus: () => this.waveform.root.focus() },
-    ], () => this.vimEnabled);
+    ], () => this.vimActive);
     this.syncTabs();
     this.files.bindDropTarget(this.shell.editorHost);
     this.statusbar.setProblems(0, 0);
     this.topbar.setSimEnabled(false);
     bindShortcuts(this.shortcutActions());
-    if (!hasSeenWelcome() && !window.location.hash) this.welcome.open();
+    if (loadExperience() === null && !window.location.hash) this.welcome.open();
   }
 
   async start(): Promise<void> {
@@ -201,15 +204,15 @@ export class App {
       reset: () => void this.reset(),
       fit: () => this.schematic.fit(),
       up: () => this.navigateUp(),
-      learn: () => this.docs.toggle(),
+      learn: () => { if (has(this.experience, 'guide')) this.docs.toggle(); },
       help: () => (this.help.isOpen ? this.help.close() : this.help.open()),
       escape: () => this.closeOverlays(),
-      vim: () => this.vimEnabled,
+      vim: () => this.vimActive,
       save: () => this.files.save(),
       open: () => this.files.browse(),
       newFile: () => void this.files.newProject(),
       rename: () => this.files.menu.startRename(),
-      cycleLanguage: () => this.files.cycleLanguage(),
+      cycleLanguage: () => { if (has(this.experience, 'code')) this.files.cycleLanguage(); },
       togglePane: (pane: PaneName) => this.togglePane(pane),
     };
   }
@@ -220,16 +223,9 @@ export class App {
       return true;
     }
     if (this.schematic.closePopover()) return true;
-    if (this.files.browser.modal.isOpen) {
-      this.files.browser.modal.close();
-      return true;
-    }
-    if (this.help.isOpen) {
-      this.help.close();
-      return true;
-    }
-    if (this.welcome.isOpen) {
-      this.welcome.close();
+    const modal = [this.files.browser.modal, this.help, this.settings.modal, this.path.map.modal, this.welcome].find((candidate) => candidate.isOpen);
+    if (modal) {
+      modal.close();
       return true;
     }
     if (this.docs.isOpen) {
@@ -394,6 +390,7 @@ export class App {
       const first = result.errors[0];
       this.schematic.setStale(first ? `Line ${first.line}: ${first.msg}` : 'Compile failed');
       this.tabs.setBadge('design', plural(result.errors.length, 'error'), 'error');
+      this.path.check(LANG_CODE[this.files.lang]);
       return;
     }
     this.design = result;
@@ -408,6 +405,9 @@ export class App {
     this.schematic.setStale(null);
     this.schematic.setTopName(result.top);
     this.schematic.setChips(result.chips.map((chip) => chip.name));
+    this.path.compiled(result.top, result.inputs);
+    this.schematic.setGuide(this.path.current ? this.path.card.root : null);
+    this.path.check(LANG_CODE[this.files.lang]);
     this.syncVisual();
     this.schematic.setSettableInputs(result.inputs.filter((port) => port.name !== result.clock));
     this.waveform.clear();
@@ -418,6 +418,7 @@ export class App {
     this.topbar.setCycle(event.state.cycle);
     this.showRate(event.hz);
     if (event.view || this.design) this.schematic.setView(event.view);
+    this.path.viewed(event.view);
     if (event.history) this.waveform.append(event.history);
   }
 
@@ -435,14 +436,14 @@ export class App {
   }
 
   private step(count: number): void {
-    if (!this.engine || !this.design) return;
+    if (!this.engine || !this.design || !has(this.experience, 'runControls')) return;
     this.setManual(true);
     this.pause();
     void this.engine.step(count);
   }
 
   private toggleRun(): void {
-    if (!this.engine || !this.design) return;
+    if (!this.engine || !this.design || !has(this.experience, 'runControls')) return;
     this.setManual(true);
     if (this.running) this.engine.pause();
     else this.engine.run(this.speed);
@@ -463,7 +464,7 @@ export class App {
     const { engine, design } = this;
     if (this.manual || !engine || !design || !this.compiledOk || this.files.tab !== 'design') return;
     if (design.stats.regs + (design.stats.mem_bits ?? 0) === 0) return;
-    engine.run('max');
+    engine.run(this.path.current || this.experience === 'beginner' ? BEGINNER_HZ : 'max');
     this.setRunning(true);
   }
 
@@ -480,7 +481,7 @@ export class App {
     saveStatusbar(bars.statusbar);
     this.shell.arrange(this.panes, bars);
     this.menu.setChecked('topbar', bars.topbar);
-    this.menu.setChecked('statusbar', bars.statusbar);
+    this.syncSettings();
   }
 
   private setSpeed(speed: RunSpeed): void {
@@ -489,6 +490,7 @@ export class App {
   }
 
   private togglePane(pane: PaneName): void {
+    if (!has(this.experience, pane === 'waveform' ? 'waveform' : 'code')) return;
     const next = withPaneToggled(this.panes, pane);
     if (next === this.panes) toast('One pane stays visible', 'info', 'Show another pane before hiding this one.');
     this.setPanes(next);
@@ -505,14 +507,85 @@ export class App {
     this.largeTerminals = enabled;
     saveLargeTerminals(enabled);
     this.schematic.setLargeTerminals(enabled);
-    this.menu.setChecked('large-terminals', enabled);
+    this.syncSettings();
   }
 
   private setWireValues(values: WireValues): void {
     this.wireValues = values;
     saveWireValues(values);
     this.schematic.setWireValues(values);
-    this.menu.setChoice('wire-values', values.mode, values.limit);
+    this.syncSettings();
+  }
+
+  private get vimActive(): boolean {
+    return this.vimEnabled && has(this.experience, 'vim');
+  }
+
+  private menuActions(): MenuActions {
+    return {
+      path: () => void this.path.open(),
+      projects: () => this.files.browse(),
+      share: () => void this.share(),
+      togglePane: (pane) => this.togglePane(pane),
+      toggleTopbar: () => this.setManual(!this.manual),
+      fit: () => this.schematic.fit(),
+      guide: () => this.docs.toggle(),
+      settings: () => this.settings.modal.open(),
+    };
+  }
+
+  private createPath(): PathController {
+    return new PathController({
+      progress: loadProgress(),
+      save: saveProgress,
+      checker: () => (this.checkEngine ??= startEngine(WASM_URL).then(({ engine }) => engine)),
+      projectId: () => this.files.project.id,
+      source: () => this.editor.getSource(),
+      openProject: (id, source) => this.files.openPath(id, 'nand-to-computer', source),
+      showChip: (chip, source) => this.showPuzzle(chip, source),
+      setInput: (name, hex, width) => void this.engine?.setInput(name, hex, width),
+      freeBuild: () => void this.files.newProject(),
+    });
+  }
+
+  private showPuzzle(chip: string, source: string): void {
+    this.editor.replaceSource(source, false);
+    this.openChip(chip);
+  }
+
+  private chooseExperience(level: Experience): void {
+    this.setExperience(level);
+    if (level === 'beginner') void this.path.open();
+    else this.schematic.focus();
+  }
+
+  private setExperience(level: Experience): void {
+    this.experience = level;
+    saveExperience(level);
+    this.pause();
+    this.applyExperience(startWorkspace(level));
+    void this.compileNow();
+  }
+
+  private applyExperience({ panes, bars }: { panes: PaneVisibility; bars: Bars }): void {
+    this.menu.setSections(menuSections(this.menuActions(), this.experience));
+    showNeeded(this.help.root, this.experience);
+    document.body.dataset.experience = this.experience;
+    this.editor.setVim(this.vimActive);
+    this.setPanes(panes);
+    this.setBars(bars);
+    this.syncVisual();
+  }
+
+  private syncSettings(): void {
+    this.settings.update({
+      experience: this.experience,
+      largeTerminals: this.largeTerminals,
+      visual: this.visualEnabled,
+      vim: this.vimEnabled,
+      statusbar: this.bars.statusbar,
+      wireValues: this.wireValues,
+    });
   }
 
   private async reset(): Promise<void> {
@@ -526,7 +599,9 @@ export class App {
   private loadDocument(opened: Opened): void {
     this.compiledSource = '';
     this.openedFrom = [];
-    if (opened.tab !== 'design' && !this.panes.code) this.setPanes({ ...this.panes, code: true });
+    this.path.leave();
+    this.schematic.setGuide(null);
+    if (opened.tab !== 'design' && !this.panes.code && has(this.experience, 'code')) this.setPanes({ ...this.panes, code: true });
     this.editor.loadDocument(opened.text, MODE_OF[opened.key]);
     this.syncTabs();
     this.schematic.navigate('');
@@ -575,13 +650,16 @@ export class App {
   private setVisual(enabled: boolean): void {
     this.visualEnabled = enabled;
     saveVisual(enabled);
-    this.menu.setChecked('visual', enabled);
+    this.syncSettings();
     this.syncVisual();
   }
 
   private syncVisual(): void {
     const chips = (this.design?.chips ?? []).map((chip) => ({ name: chip.name, inputs: chip.inputs.length }));
-    this.schematic.setVisual(this.visualEnabled && this.files.tab === 'design' && this.design !== null, chips);
+    const level = this.path.current;
+    const editing = this.visualEnabled || level !== null || !has(this.experience, 'visualToggle');
+    const parts = { gates: level?.gates ?? null, chips: level?.chips ?? null, widths: has(this.experience, 'widths') };
+    this.schematic.setVisual(editing && this.files.tab === 'design' && this.design !== null, chips, parts);
   }
 
   private onVisualAdd(item: PaletteItem, chip: string): void {
@@ -591,7 +669,7 @@ export class App {
     else this.applyVisualEdit(chip, (source) => addPart(source, chip, item.callee, item.args));
   }
 
-  private onVisualConnect(from: string | null, target: ConnectTarget | null, chip: string): void {
+  private onVisualConnect(from: string | null, target: ConnectTarget | null, chip: string, width: number): void {
     if (!from) {
       toast('This signal has no name yet', 'warning', 'Give it a name in the code first, e.g. x = a & b.');
       return;
@@ -600,21 +678,25 @@ export class App {
       toast('Can\'t connect to this input', 'warning', 'It belongs to an expression without a name; edit it in the code.');
       return;
     }
-    this.applyVisualEdit(chip, (source) => connect(source, chip, from, target));
+    this.applyVisualEdit(chip, (source) => connect(source, chip, from, target, width));
   }
 
-  private onVisualMove(from: ConnectTarget | null, to: ConnectTarget | null, chip: string): void {
+  private onVisualMove(from: ConnectTarget | null, to: ConnectTarget | null, chip: string, width: number): void {
     if (!from) {
       toast('Can\'t move this connection', 'warning', 'It ends in an expression without a name; edit it in the code.');
       return;
     }
-    if (to) this.applyVisualEdit(chip, (source) => moveConnection(source, chip, from, to));
+    if (to) this.applyVisualEdit(chip, (source) => moveConnection(source, chip, from, to, width));
     else this.applyVisualEdit(chip, (source) => disconnect(source, chip, from));
   }
 
   private onVisualDelete(target: RemoveTarget | null, chip: string): void {
     if (!target) {
       toast('Can\'t delete this block', 'warning', 'It has no name in the code (an inline expression or a loop instance); remove it there.');
+      return;
+    }
+    if (this.path.current && target.kind !== 'part') {
+      toast('This one stays', 'info', 'Inputs and outputs are part of the puzzle.');
       return;
     }
     this.applyVisualEdit(chip, (source) => remove(source, chip, target));
@@ -671,8 +753,8 @@ export class App {
   private setVim(enabled: boolean): void {
     this.vimEnabled = enabled;
     saveVim(enabled);
-    this.editor.setVim(enabled);
-    this.menu.setChecked('vim', enabled);
+    this.editor.setVim(this.vimActive);
+    this.syncSettings();
   }
 
   private syncTabNames(): void {

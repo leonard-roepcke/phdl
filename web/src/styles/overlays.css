@@ -291,12 +291,14 @@
   padding: 24px;
   background: var(--backdrop);
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
-  transition: opacity 0.25s var(--ease);
+  transition: opacity 0.25s var(--ease), visibility 0.25s;
 }
 
 .modal-backdrop.is-open {
   opacity: 1;
+  visibility: visible;
   pointer-events: auto;
 }
 
@@ -366,159 +368,6 @@
   border-top: var(--mn-border) solid var(--border);
 }
 
-.welcome-card {
-  width: min(1040px, 100%);
-  padding: 56px 56px 72px;
-  overflow: hidden;
-  background: var(--surface-1);
-}
-
-.hero-traces {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 6px;
-  height: 52px;
-  opacity: 0.35;
-  pointer-events: none;
-}
-
-.hero-traces svg {
-  width: 100%;
-  height: 100%;
-}
-
-.hero-traces path {
-  fill: none;
-  stroke: var(--signal);
-  stroke-width: 1.2;
-}
-
-.hero-grid {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
-  gap: 48px;
-  align-items: center;
-}
-
-.hero-brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-weight: 700;
-  font-size: 16px;
-  color: var(--text-0);
-}
-
-.hero-tag {
-  padding: 3px 9px;
-  border-radius: 99px;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--text-2);
-  border: var(--mn-border) solid var(--border-strong);
-  background: var(--surface-3);
-}
-
-.hero-copy h1 {
-  margin: 26px 0 16px;
-  font-size: 46px;
-  line-height: 1.06;
-  font-weight: 700;
-  letter-spacing: -0.035em;
-  color: var(--text-0);
-}
-
-.hero-lead {
-  margin: 0 0 28px;
-  max-width: 440px;
-  font-size: 15px;
-  line-height: 1.6;
-  color: var(--text-2);
-}
-
-.hero-actions {
-  display: flex;
-  gap: 10px;
-}
-
-.hero-code {
-  border-radius: 14px;
-  background: var(--bg-1);
-  border: var(--mn-border) solid var(--border);
-  overflow: hidden;
-}
-
-.hero-code-bar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 10px 14px;
-  border-bottom: var(--mn-border) solid var(--border);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--text-3);
-}
-
-.hero-code-bar i {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--border-strong);
-}
-
-.hero-code-bar span {
-  margin-left: 8px;
-}
-
-.hero-code pre {
-  margin: 0;
-  padding: 18px 20px 22px;
-  font-size: 12.5px;
-  line-height: 1.75;
-  overflow-x: auto;
-}
-
-.hero-features {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 14px;
-  margin-top: 48px;
-}
-
-.hero-feature {
-  padding: 16px 18px;
-  border-radius: 12px;
-  background: var(--surface-2);
-  border: var(--mn-border) solid var(--border);
-}
-
-.feature-icon {
-  display: inline-grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  margin-bottom: 10px;
-  border-radius: 8px;
-  color: var(--accent);
-  background: var(--accent-soft);
-}
-
-.feature-title {
-  font-weight: 600;
-  font-size: 13.5px;
-  color: var(--text-0);
-}
-
-.feature-text {
-  margin-top: 4px;
-  font-size: 12.5px;
-  line-height: 1.55;
-  color: var(--text-3);
-}
-
 .toast-host {
   position: fixed;
   right: 18px;
@@ -576,20 +425,6 @@
   to { opacity: 1; transform: none; }
 }
 
-@media (max-width: 1100px) {
-  .welcome-card {
-    padding: 36px;
-  }
-
-  .hero-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .hero-code {
-    display: none;
-  }
-}
-
 .app-menu {
   position: relative;
   display: flex;
@@ -606,6 +441,10 @@
   min-width: 270px;
   max-height: calc(100dvh - 72px);
   transform-origin: top right;
+}
+
+.app-menu:not(.is-open) .app-menu-list {
+  visibility: hidden;
 }
 
 .app-menu.is-open .app-menu-list {
@@ -636,40 +475,6 @@
 .app-menu-list .menu-row[aria-disabled='true'] {
   opacity: 0.45;
   cursor: default;
-}
-
-.menu-row.is-choice,
-.menu-row.is-choice:hover {
-  background: none;
-  color: var(--text-1);
-}
-
-.app-menu-list .menu-limit-row {
-  display: none;
-  padding-left: 34px;
-}
-
-.app-menu-list .has-limit .menu-limit-row {
-  display: flex;
-}
-
-.menu-field {
-  height: 26px;
-  padding: 0 6px;
-  font: inherit;
-  color: var(--text-0);
-  background: var(--surface-1);
-  border: var(--mn-border) solid var(--border-strong);
-  border-radius: 6px;
-}
-
-.menu-field:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.menu-limit {
-  width: 68px;
 }
 
 .menu-switch {

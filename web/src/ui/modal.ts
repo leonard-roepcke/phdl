@@ -1,5 +1,6 @@
 import { el, icon } from '../util/dom';
 import { ICONS } from './icons';
+import type { Feature } from '../app/experience';
 
 export interface Modal {
   root: HTMLElement;
@@ -33,30 +34,30 @@ export function closeButton(action: () => void): HTMLElement {
   return el('button', { class: 'icon-button modal-close', title: 'Close (Esc)', on: { click: action } }, [icon(ICONS.close)]);
 }
 
-const SHORTCUTS: [string[], string][] = [
-  [['Ctrl', 'Enter'], 'Compile now'],
+const SHORTCUTS: [string[], string, Feature?][] = [
+  [['Ctrl', 'Enter'], 'Compile now', 'code'],
   [['Ctrl', 'S'], 'Save project'],
   [['Ctrl', 'O'], 'Open a project'],
   [['Alt', 'N'], 'New project'],
-  [['Alt', 'L'], 'Switch language (phdl, HDL, VHDL)'],
-  [['F2'], 'Rename project'],
-  [['Space'], 'Step one cycle'],
-  [['Shift', 'Space'], 'Step 10 cycles'],
-  [['R'], 'Run / pause'],
-  [['Shift', 'R'], 'Reset simulation'],
+  [['Alt', 'L'], 'Switch language (phdl, HDL, VHDL)', 'code'],
+  [['F2'], 'Rename project', 'runControls'],
+  [['Space'], 'Step one cycle', 'runControls'],
+  [['Shift', 'Space'], 'Step 10 cycles', 'runControls'],
+  [['R'], 'Run / pause', 'runControls'],
+  [['Shift', 'R'], 'Reset simulation', 'runControls'],
   [['F'], 'Fit schematic'],
-  [['Backspace'], 'Up one hierarchy level'],
-  [['Alt', '1'], 'Show / hide code'],
-  [['Alt', '2'], 'Show / hide schematic'],
-  [['Alt', '3'], 'Show / hide waveform'],
-  [['L'], 'Language reference'],
+  [['Backspace'], 'Back to the chip before'],
+  [['Alt', '1'], 'Show / hide code', 'code'],
+  [['Alt', '2'], 'Show / hide schematic', 'code'],
+  [['Alt', '3'], 'Show / hide waveform', 'waveform'],
+  [['L'], 'Language reference', 'guide'],
   [['?'], 'This help'],
   [['Esc'], 'Close overlays / leave editor'],
 ];
 
 export function helpContent(onClose: () => void): HTMLElement[] {
-  const rows = SHORTCUTS.map(([keys, label]) =>
-    el('div', { class: 'shortcut-row' }, [
+  const rows = SHORTCUTS.map(([keys, label, needs]) =>
+    el('div', { class: 'shortcut-row', attrs: needs ? { 'data-needs': needs } : {} }, [
       el('span', { text: label }),
       el('span', { class: 'keys' }, keys.map((key) => el('kbd', { text: key }))),
     ]),

@@ -2,15 +2,25 @@
 
 # phdl
 
-**Hardware, written like Python.**
+**Build a computer from NAND gates, in your browser.**
 
-Build logic gates, group them into chips, wire up your own flip-flops and simulate whole CPUs right in your browser, on a Rust engine compiled to WebAssembly.
+Drag wires, solve puzzles and watch your own gates grow into a working computer. Or skip the puzzles and design your own chips, by hand or in code. Nothing to install.
 
-[**▶ Open the playground**](https://leonard-roepcke.github.io/phdl/) · [Language spec](SPEC.md) · [Examples](examples/)
+[**Open phdl**](https://leonard-roepcke.github.io/phdl/) · [Language spec](SPEC.md) · [Examples](examples/)
+
+![Solving the first two puzzles by dragging wires](docs/puzzle.gif)
 
 </div>
 
----
+## Three ways in
+
+- **New to this:** 13 puzzles from a single wire to a computer that runs a program. Each one shows a goal and a table, and you find out the rest. Every chip you solve becomes a part for the next one.
+- **You know logic gates:** build freely. Drag parts and wires in the schematic and the code is written for you, or write the code and watch the schematic change.
+- **You write HDL:** a code editor with Vim keys, tests, a waveform viewer and run controls.
+
+You pick one on your first visit and can change it in Settings.
+
+## The language
 
 ```python
 chip FullAdder(a, b, cin) -> (sum, cout):
@@ -32,6 +42,8 @@ chip Counter(en) -> count[8]:
 
 ## Features
 
+- **Visual editor.** Add gates, chips and ports, drag wires, open a block to edit its inside. Works with a mouse and on a touchscreen.
+- **Three languages.** Switch a design between phdl, Nand2Tetris HDL and VHDL. Tests are translated too.
 - **Python-style syntax.** Indentation, `for i in range(N)`, tuple unpacking, keyword arguments and `x if sel else y` muxes.
 - **Real hierarchy.** Chips are reusable components with generic widths (`Add[16]`, or inferred from the arguments).
 - **Nand2Tetris rules.** Feedback goes through `reg()`, the DFF, just like in Nand2Tetris HDL, so every design translates to native HDL and VHDL. A loop made only of gates is a compile error.
@@ -62,7 +74,7 @@ cd web && npm install && npm run dev
 
 Layout: `engine/` (Rust: lexer, parser, elaborator, simulator, wasm API), `web/` (Vite + TypeScript + CodeMirror 6, engine runs in a Web Worker), `examples/`.
 
-Every push to `main` is deployed to GitHub Pages.
+Every push to `main` is tested in Chromium, Firefox and WebKit, then deployed to GitHub Pages. See [CONTRIBUTING.md](CONTRIBUTING.md) to help.
 
 ## License
 

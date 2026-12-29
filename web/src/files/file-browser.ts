@@ -6,6 +6,7 @@ import { relativeTime } from './transfer';
 
 export interface FileBrowserActions {
   onOpen(id: string): void;
+  onRename(id: string, name: string): void;
   onDuplicate(id: string): void;
   onDownload(id: string): void;
   onDelete(id: string): void;
@@ -32,6 +33,26 @@ function rowAction(markup: string, title: string, action: () => void, danger = f
   }, [icon(markup)]);
 }
 
+function editName(project: Project, name: HTMLElement, rename: (name: string) => void): void {
+  const input = el('input', { class: 'browser-rename', attrs: { value: project.name, spellcheck: 'false', 'aria-label': `New name for ${project.name}` } });
+  let finished = false;
+  const finish = (save: boolean) => {
+    if (finished) return;
+    finished = true;
+    const typed = input.value.trim();
+    input.replaceWith(name);
+    if (save && typed !== '' && typed !== project.name) rename(typed);
+  };
+  input.addEventListener('click', (event) => event.stopPropagation());
+  input.addEventListener('blur', () => finish(true));
+  input.addEventListener('keydown', (event) => {
+    event.stopPropagation();
+    if (event.key === 'Enter' || event.key === 'Escape') finish(event.key === 'Enter');
+  });
+  name.replaceWith(input);
+  input.select();
+}
+
 export function createFileBrowser(actions: FileBrowserActions): FileBrowser {
   let projects: Project[] = [];
   let activeId: string | null = null;
@@ -44,7 +65,9 @@ export function createFileBrowser(actions: FileBrowserActions): FileBrowser {
     action(id);
   };
   const open = choose(actions.onOpen, true);
-  const row = (project: Project) => el('div', {
+  const row = (project: Project) => {
+    const name = el('span', { text: project.name });
+    return el('div', {
     class: `browser-row${project.id === activeId ? ' is-current' : ''}`,
     attrs: { role: 'button', tabindex: '0' },
     on: {
@@ -54,15 +77,17 @@ export function createFileBrowser(actions: FileBrowserActions): FileBrowser {
   }, [
     el('span', { class: 'browser-glyph' }, [icon(ICONS.folder)]),
     el('div', { class: 'browser-main' }, [
-      el('div', { class: 'browser-name' }, [el('span', { text: project.name }), project.id === activeId ? el('span', { class: 'open-badge', text: 'open' }) : null]),
+      el('div', { class: 'browser-name' }, [name, project.id === activeId ? el('span', { class: 'open-badge', text: 'open' }) : null]),
       el('div', { class: 'browser-meta' }, [icon(ICONS.clock), el('span', { text: summary(project) })]),
     ]),
     el('div', { class: 'browser-actions' }, [
+      rowAction(ICONS.pencil, 'Rename', () => editName(project, name, (next) => actions.onRename(project.id, next))),
       rowAction(ICONS.duplicate, 'Duplicate', () => choose(actions.onDuplicate, true)(project.id)),
       rowAction(ICONS.download, 'Download', () => actions.onDownload(project.id)),
       rowAction(ICONS.trash, 'Delete', () => actions.onDelete(project.id), true),
     ]),
   ]);
+  };
   const render = () => {
     clear(list);
     const query = search.value.trim().toLowerCase();

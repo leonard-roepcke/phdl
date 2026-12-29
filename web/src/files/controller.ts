@@ -63,6 +63,7 @@ export class ProjectController {
     });
     this.browser = createFileBrowser({
       onOpen: (id) => void this.openProject(id),
+      onRename: (id, name) => this.session.renameStored(id, name),
       onDuplicate: (id) => this.duplicate(id),
       onDownload: (id) => void this.downloadById(id),
       onDelete: (id) => void this.deleteProject(id),
@@ -167,6 +168,17 @@ export class ProjectController {
     if (!(await this.leaveDraft())) return;
     this.show(this.session.create(newProject(newId(), 'untitled', 'phdl', { phdl: NEW_PROJECT_SOURCE }, Date.now())));
     requestAnimationFrame(() => this.menu.startRename());
+  }
+
+  async openPath(id: string | null, name: string, source: string): Promise<string | null> {
+    if (this.isDraft || this.project.id !== id) {
+      if (!(await this.leaveDraft())) return null;
+      const known = id !== null && this.session.find(id) !== undefined;
+      this.show(known ? this.session.open(id) : this.session.create(newProject(newId(), name, 'phdl', { phdl: source }, Date.now())));
+    }
+    if (!(await this.switchLanguage('phdl'))) return null;
+    this.switchTab('design');
+    return this.project.id;
   }
 
   async openCopy(name: string, source: string, label: string): Promise<void> {

@@ -42,6 +42,7 @@ export const ICONS = {
   trash: stroke('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>', 14),
   clock: stroke('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>', 12),
   file: stroke('<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/>', 14),
+  sliders: stroke('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>', 14),
   menu: stroke('<path d="M4 7h16M4 12h16M4 17h16"/>'),
   collapse: stroke('<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9 12h6"/>', 14),
 } as const;

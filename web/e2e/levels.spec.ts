@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { chooseLevel, openMenu } from './helpers';
+import { addPart, chooseLevel, openMenu } from './helpers';
 
 const MENU = {
-  beginner: ['path', 'projects', 'share', 'add', 'fit', 'settings'],
-  normal: ['path', 'projects', 'share', 'pane-code', 'pane-schematic', 'pane-waveform', 'topbar', 'add', 'fit', 'guide', 'settings'],
-  pro: ['projects', 'share', 'pane-code', 'pane-schematic', 'pane-waveform', 'topbar', 'add', 'fit', 'guide', 'settings'],
+  beginner: ['path', 'projects', 'share', 'fit', 'settings'],
+  normal: ['path', 'projects', 'share', 'pane-code', 'pane-schematic', 'pane-waveform', 'topbar', 'fit', 'guide', 'settings'],
+  pro: ['projects', 'share', 'pane-code', 'pane-schematic', 'pane-waveform', 'topbar', 'fit', 'guide', 'settings'],
 } as const;
 
 for (const level of ['beginner', 'normal', 'pro'] as const) {
@@ -17,7 +17,8 @@ for (const level of ['beginner', 'normal', 'pro'] as const) {
     await expect(settings).toBeVisible();
     await expect(settings.getByLabel('Vim keys')).toBeVisible({ visible: level === 'pro' });
     await expect(settings.getByLabel('Visual editing')).toBeVisible({ visible: level !== 'beginner' });
-    for (const extra of ['.waveform', '.editor-pane', '.topbar', '.statusbar']) await expect(page.locator(extra)).toBeHidden();
+    for (const extra of ['.waveform', '.editor-pane', '.topbar']) await expect(page.locator(extra)).toBeHidden();
+    await expect(page.locator('.visual-palette')).toBeVisible();
   });
 }
 
@@ -53,26 +54,12 @@ test('nothing sticks out of the screen', async ({ page }) => {
   expect(await overflow()).toEqual([]);
 });
 
-test('parts open on an empty spot, land there, and can be undone', async ({ page, isMobile }) => {
+test('a part added from the bar can be undone with the keyboard', async ({ page }) => {
   await chooseLevel(page, 'normal');
-  const tools = page.locator('.visual-palette');
   const nodes = page.locator('.world .node');
-  const surface = page.locator('.schematic-surface');
   const before = await nodes.count();
-  await expect(tools).toBeHidden();
-  const box = (await surface.boundingBox())!;
-  const spot = { x: Math.round(box.width * 0.4), y: Math.round(box.height * 0.8) };
-  await surface.dblclick({ position: spot });
-  await expect(tools).toBeInViewport({ ratio: 1 });
-  await page.keyboard.press('Escape');
-  await expect(tools).toBeHidden();
-  await surface.click({ position: spot, button: isMobile ? 'left' : 'right', clickCount: isMobile ? 2 : 1 });
-  await tools.getByRole('button', { name: 'NAND', exact: true }).click();
-  await expect(tools).toBeHidden();
-  await expect(nodes).toHaveCount(before + 1);
-  const added = (await nodes.filter({ hasText: 'nand1' }).boundingBox())!;
-  expect(Math.abs(added.x - box.x - spot.x)).toBeLessThan(25);
-  expect(Math.abs(added.y - box.y - spot.y)).toBeLessThan(25);
+  await addPart(page, 'NAND');
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.keyboard.press('Control+z');
   await expect(nodes).toHaveCount(before);
 });

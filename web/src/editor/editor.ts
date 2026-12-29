@@ -43,7 +43,6 @@ interface EditorOptions {
   mode: EditorMode;
   onChange(source: string): void;
   onCompile(): void;
-  onCursor(line: number, col: number): void;
   onOpenChip(name: string): void;
   onVimMode(mode: string | null): void;
 }
@@ -110,10 +109,6 @@ function baseExtensions(options: EditorOptions, chipNames: () => string[], mode:
 function listeners(options: EditorOptions): Extension {
   return EditorView.updateListener.of((update) => {
     if (update.docChanged) options.onChange(update.state.doc.toString());
-    if (!update.selectionSet && !update.docChanged) return;
-    const head = update.state.selection.main.head;
-    const line = update.state.doc.lineAt(head);
-    options.onCursor(line.number, head - line.from + 1);
   });
 }
 
@@ -159,7 +154,6 @@ export function createEditor(options: EditorOptions): SourceEditor {
       view.setState(EditorState.create({ doc: text, extensions: extensions() }));
       announceMode();
       options.onChange(text);
-      options.onCursor(1, 1);
     },
     showMessages(errors, warnings, infos = []) {
       const doc = view.state.doc;

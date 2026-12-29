@@ -7,7 +7,6 @@ export interface ShortcutActions {
   toggleRun(): void;
   reset(): void;
   fit(): void;
-  add(): void;
   undo(): void;
   up(): void;
   learn(): void;
@@ -52,7 +51,6 @@ function simulationKey(event: KeyboardEvent, actions: ShortcutActions): boolean 
   if (key === ' ') actions.step(event.shiftKey ? 10 : 1);
   else if (key === 'r' || key === 'R') (event.shiftKey ? actions.reset : actions.toggleRun)();
   else if (key === 'f' || key === 'F') actions.fit();
-  else if (key === 'a' || key === 'A') actions.add();
   else if (key === 'Backspace') actions.up();
   else if (key === 'l' || key === 'L') actions.learn();
   else if (key === '?') actions.help();

@@ -72,7 +72,7 @@ function freeOffset(node: PlacedNode, taken: Rect[], start: Offset = { x: 0, y: 
   return offset;
 }
 
-export function offsetsFromPositions(positions: Map<string, Offset>, layout: Layout, identities: Map<string, string>, drop: Offset | null = null): Map<string, Offset> {
+export function offsetsFromPositions(positions: Map<string, Offset>, layout: Layout, identities: Map<string, string>): Map<string, Offset> {
   const offsets = new Map<string, Offset>();
   const fresh: PlacedNode[] = [];
   for (const node of layout.nodes) {
@@ -91,7 +91,7 @@ export function offsetsFromPositions(positions: Map<string, Offset>, layout: Lay
     taken.push(rectOf(node, offset));
   }
   for (const node of fresh) {
-    const offset = freeOffset(node, taken, drop ? { x: drop.x - node.left, y: drop.y - node.top } : undefined);
+    const offset = freeOffset(node, taken);
     offsets.set(node.id, offset);
     taken.push(rectOf(node, offset));
   }

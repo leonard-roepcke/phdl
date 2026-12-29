@@ -70,7 +70,7 @@
   position: fixed;
   top: calc(var(--topbar-height) + 8px);
   right: 8px;
-  bottom: calc(var(--statusbar-height) + 8px);
+  bottom: 8px;
   z-index: 40;
   width: min(640px, calc(100vw - 40px));
   display: flex;
@@ -371,7 +371,7 @@
 .toast-host {
   position: fixed;
   right: 18px;
-  bottom: calc(var(--statusbar-height) + 18px);
+  bottom: 18px;
   z-index: 80;
   display: flex;
   flex-direction: column;

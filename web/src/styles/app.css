@@ -1,6 +1,6 @@
 .app {
   display: grid;
-  grid-template-rows: var(--topbar-height) minmax(0, 1fr) var(--statusbar-height);
+  grid-template-rows: var(--topbar-height) minmax(0, 1fr);
   height: 100%;
   background: var(--bg-0);
   opacity: 0;
@@ -495,72 +495,6 @@ body.is-resizing-y * {
   user-select: none;
 }
 
-.statusbar {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 0 14px;
-  font-size: 11.5px;
-  color: var(--text-3);
-  border-top: 1px solid var(--border);
-  background: var(--bg-1);
-}
-
-.sb-left,
-.sb-right {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-
-.sb-right {
-  margin-left: auto;
-}
-
-.sb-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-.sb-problems .sb-error-count,
-.sb-problems .sb-warn-count {
-  font-family: var(--font-mono);
-  font-size: 11px;
-}
-
-.sb-problems.has-errors .sb-error-count {
-  color: var(--danger);
-}
-
-.sb-problems.has-warnings .sb-warn-count {
-  color: var(--warning);
-}
-
-.sb-stats {
-  display: flex;
-  gap: 14px;
-  margin-left: 6px;
-  padding-left: 16px;
-  border-left: 1px solid var(--border);
-  white-space: nowrap;
-  overflow: hidden;
-}
-
-.sb-stat {
-  display: inline-flex;
-  gap: 5px;
-  animation: fade-in 0.3s var(--ease);
-}
-
-.sb-stat b {
-  font-family: var(--font-mono);
-  font-weight: 500;
-  color: var(--text-1);
-}
-
 @media (max-width: 1440px) {
   .topbar {
     grid-template-columns: minmax(0, 1fr) auto auto;
@@ -605,10 +539,6 @@ body.is-resizing-y * {
   .meter-hz {
     display: none;
   }
-
-  .sb-stats .sb-stat:nth-child(n + 4) {
-    display: none;
-  }
 }
 
 @media (max-width: 1100px) {
@@ -649,10 +579,6 @@ body.is-resizing-y * {
 
   .meter {
     min-width: 60px;
-  }
-
-  .sb-stats {
-    display: none;
   }
 }
 
@@ -722,20 +648,11 @@ body.is-resizing-y * {
   grid-row: 2;
 }
 
-.statusbar {
-  grid-row: 3;
-}
-
 .app.hide-topbar {
   --topbar-height: 0px;
 }
 
-.app.hide-statusbar {
-  --statusbar-height: 0px;
-}
-
 .app.hide-topbar > .topbar,
-.app.hide-statusbar > .statusbar,
 .workspace.hide-code.hide-waveform .pane-collapse-schematic {
   display: none;
 }

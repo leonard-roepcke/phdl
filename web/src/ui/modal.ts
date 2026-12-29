@@ -46,7 +46,6 @@ const SHORTCUTS: [string[], string, Feature?][] = [
   [['R'], 'Run / pause', 'runControls'],
   [['Shift', 'R'], 'Reset simulation', 'runControls'],
   [['F'], 'Fit schematic'],
-  [['A'], 'Add parts'],
   [['Ctrl', 'Z'], 'Undo'],
   [['Backspace'], 'Back to the chip before'],
   [['Alt', '1'], 'Show / hide code', 'code'],

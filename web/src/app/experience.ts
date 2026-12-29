@@ -2,11 +2,11 @@ import type { PaneVisibility } from './pane-visibility.ts';
 
 export type Experience = 'beginner' | 'normal' | 'pro';
 
-export type Feature = 'path' | 'code' | 'waveform' | 'runControls' | 'statusbar' | 'guide' | 'wireValues' | 'visualToggle' | 'widths' | 'vim' | 'benchmark';
+export type Feature = 'path' | 'code' | 'waveform' | 'runControls' | 'guide' | 'wireValues' | 'visualToggle' | 'widths' | 'vim' | 'benchmark';
 
 export interface Workspace {
   panes: PaneVisibility;
-  bars: { topbar: boolean; statusbar: boolean };
+  bars: { topbar: boolean };
 }
 
 const NORMAL: Feature[] = ['path', 'code', 'waveform', 'runControls', 'guide', 'wireValues', 'visualToggle', 'widths'];
@@ -14,7 +14,7 @@ const NORMAL: Feature[] = ['path', 'code', 'waveform', 'runControls', 'guide', '
 const FEATURES: Record<Experience, readonly Feature[]> = {
   beginner: ['path'],
   normal: NORMAL,
-  pro: [...NORMAL.filter((feature) => feature !== 'path'), 'statusbar', 'vim', 'benchmark'],
+  pro: [...NORMAL.filter((feature) => feature !== 'path'), 'vim', 'benchmark'],
 };
 
 export function parseExperience(raw: string | null): Experience | null {
@@ -30,6 +30,6 @@ export function allowedWorkspace(experience: Experience, { panes, bars }: Worksp
   const waveform = panes.waveform && has(experience, 'waveform');
   return {
     panes: { code, waveform, schematic: panes.schematic || (!code && !waveform) },
-    bars: { topbar: bars.topbar && has(experience, 'runControls'), statusbar: bars.statusbar && has(experience, 'statusbar') },
+    bars: { topbar: bars.topbar && has(experience, 'runControls') },
   };
 }

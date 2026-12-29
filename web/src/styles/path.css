@@ -91,7 +91,7 @@ body[data-experience='beginner'] .pane-collapse {
   left: 10px;
   z-index: 5;
   width: 264px;
-  max-height: calc(100% - 68px);
+  max-height: calc(100% - 120px);
   padding: 14px;
   overflow-y: auto;
   background: var(--surface-1);
@@ -266,7 +266,7 @@ body[data-experience='beginner'] .pane-collapse {
   .path-card {
     right: 10px;
     width: auto;
-    max-height: 52%;
+    max-height: 46%;
     padding: 10px 14px;
   }
 

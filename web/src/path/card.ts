@@ -67,12 +67,10 @@ function hintBox(hints: string[]): HTMLElement | null {
 
 export function createCard(actions: CardActions) {
   const root = el('section', { class: 'path-card', attrs: { 'aria-label': 'Puzzle' } });
-  const dock = el('div', { class: 'path-parts' });
   let shownChip = '';
   let hints: HTMLElement | null = null;
   return {
     root,
-    dock,
     show(state: CardState): void {
       const { level, passed, solved, hasNext } = state;
       if (level.chip !== shownChip) hints = hintBox(level.hints);
@@ -88,7 +86,6 @@ export function createCard(actions: CardActions) {
         ]),
         el('p', { class: 'path-goal', text: level.goal }),
         goalTable(state, actions.onTry),
-        dock,
         ...(done ? [
           el('p', { class: 'path-reward', text: level.reward, attrs: { role: 'status' } }),
           el('button', { class: 'mn-btn mn-btn--sm mn-btn--block path-next', text: hasNext ? 'Next' : 'Build your own', on: { click: actions.onNext } }),

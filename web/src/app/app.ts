@@ -5,7 +5,6 @@ import { SchematicPanel } from '../schematic/panel';
 import { WaveformPanel } from '../waveform/panel';
 import { DocsDrawer } from '../docs/drawer';
 import { createTopbar, type Topbar } from '../ui/topbar';
-import { createStatusbar, type Statusbar } from '../ui/statusbar';
 import { createModal, helpContent, type Modal } from '../ui/modal';
 import { createWelcome } from '../ui/welcome';
 import { toast } from '../ui/toast';
@@ -16,7 +15,7 @@ import { allowedWorkspace, has, type Experience } from './experience';
 import { createSettings, type Settings } from '../ui/settings';
 import { showNeeded } from '../ui/needs';
 import { PathController } from '../path/controller';
-import { loadExperience, loadLargeTerminals, loadPanes, loadProgress, loadStatusbar, loadTopbar, loadVim, loadVisual, loadWireValues, saveExperience, saveLargeTerminals, savePanes, saveProgress, saveStatusbar, saveTopbar, saveVim, saveVisual, saveWireValues } from './storage';
+import { loadExperience, loadLargeTerminals, loadPanes, loadProgress, loadTopbar, loadVim, loadVisual, loadWireValues, saveExperience, saveLargeTerminals, savePanes, saveProgress, saveTopbar, saveVim, saveVisual, saveWireValues } from './storage';
 import { parseWireValues, type WireValues } from '../schematic/wire-values';
 import { createAppMenu, type AppMenu } from '../ui/app-menu';
 import { menuSections, paneEntryId, type MenuActions } from './menu-sections';
@@ -56,7 +55,6 @@ export class App {
   private engine: Engine | null = null;
   private readonly editor: SourceEditor;
   private readonly topbar: Topbar;
-  private readonly statusbar: Statusbar;
   private readonly schematic: SchematicPanel;
   private readonly waveform = new WaveformPanel();
   private readonly docs: DocsDrawer;
@@ -77,7 +75,7 @@ export class App {
   private largeTerminals = loadLargeTerminals();
   private wireValues = loadWireValues();
   private panes: PaneVisibility = loadPanes();
-  private bars: Bars = { topbar: loadTopbar(), statusbar: loadStatusbar() };
+  private bars: Bars = { topbar: loadTopbar() };
   private compiledOk = false;
   private benchBusy = false;
   private readonly menu: AppMenu = createAppMenu();
@@ -100,7 +98,6 @@ export class App {
       setLargeTerminals: (enabled) => this.setLargeTerminals(enabled),
       setVisual: (enabled) => this.setVisual(enabled),
       setVim: (enabled) => this.setVim(enabled),
-      setStatusbar: (statusbar) => this.setBars({ ...this.bars, statusbar }),
       setWireValues: (values) => this.setWireValues(parseWireValues({ ...this.wireValues, ...values })),
       resetPositions: () => this.schematic.resetArrangement(),
       benchmark: () => void this.benchmark(),
@@ -114,7 +111,6 @@ export class App {
       onSpeed: (speed) => this.setSpeed(speed),
     });
     this.tabs = createEditorTabs({ onSelect: (tab) => this.files.switchTab(tab), onRun: () => void this.compileNow(), onLang: (lang) => void this.files.switchLanguage(lang) });
-    this.statusbar = createStatusbar();
     this.schematic = new SchematicPanel({
       onNavigate: (path) => this.onSchematicNavigate(path),
       onInput: (name, hex, width) => void this.engine?.setInput(name, hex, width),
@@ -143,7 +139,6 @@ export class App {
       topbar: this.topbar.root,
       schematic: this.schematic.root,
       waveform: this.waveform.root,
-      statusbar: this.statusbar.root,
       menu: this.menu.root,
       onHidePane: (pane) => this.togglePane(pane),
     });
@@ -156,7 +151,6 @@ export class App {
       mode: MODE_OF[opened.key],
       onChange: (source) => this.onSourceChange(source),
       onCompile: () => void this.compileNow(),
-      onCursor: (line, col) => this.statusbar.setCursor(line, col),
       onOpenChip: (name) => this.openChip(name),
       onVimMode: (mode) => this.tabs.setVim(mode),
     });
@@ -179,7 +173,6 @@ export class App {
     ], () => this.vimActive);
     this.syncTabs();
     this.files.bindDropTarget(this.shell.editorHost);
-    this.statusbar.setProblems(0, 0);
     this.topbar.setSimEnabled(false);
     bindShortcuts(this.shortcutActions());
     if (loadExperience() === null && !window.location.hash) this.welcome.open();
@@ -203,7 +196,6 @@ export class App {
       toggleRun: () => this.toggleRun(),
       reset: () => void this.reset(),
       fit: () => this.schematic.fit(),
-      add: () => this.addParts(),
       up: () => this.navigateUp(),
       learn: () => { if (has(this.experience, 'guide')) this.docs.toggle(); },
       help: () => (this.help.isOpen ? this.help.close() : this.help.open()),
@@ -224,7 +216,7 @@ export class App {
       this.menu.close();
       return true;
     }
-    if (this.schematic.dismiss()) return true;
+    if (this.schematic.closePopover()) return true;
     const modal = [this.files.browser.modal, this.help, this.settings.modal, this.path.map.modal, this.welcome].find((candidate) => candidate.isOpen);
     if (modal) {
       modal.close();
@@ -327,7 +319,6 @@ export class App {
     const total = suite.errors.length + compare.length;
     this.editor.showMessages(this.files.tab === 'compare' ? compare : suite.errors, []);
     this.tabs.setBadge('test', '!', 'error');
-    this.statusbar.setProblems(total, 0);
     this.topbar.setStatus('error', plural(total, 'error'));
     const other = this.files.tab === 'compare' ? suite.errors[0] : compare[0];
     if (other) toast(`Problem in ${fileName(this.files.project.name, this.files.tab === 'compare' ? 'tst' : 'cmp')}`, 'warning', `Line ${other.line}: ${other.msg}`);
@@ -343,7 +334,6 @@ export class App {
     const passes = outcome.results.filter((result) => !result.failure).map((result) => ({ line: (onCompare ? result.test.compareLine : result.test.line) ?? 1, col: 1, msg: `✓ ${result.test.title} passed` }));
     const total = outcome.results.length;
     this.editor.showMessages(failures, [], passes);
-    this.statusbar.setProblems(failures.length, 0);
     this.topbar.setStatus(failures.length > 0 ? 'error' : 'ok', `${total - failures.length}/${total} tests passed`);
     this.tabs.setBadge('test', total === 0 ? '' : `${total - failures.length}/${total}`, failures.length > 0 ? 'error' : 'ok');
     if (outcome.last) this.showTestedDesign(outcome.last);
@@ -352,7 +342,6 @@ export class App {
   private showTestedDesign(design: CompileSuccess): void {
     this.design = design;
     this.editor.setChipNames(design.chips.map((chip) => chip.name));
-    this.statusbar.setStats(design.stats);
     this.topbar.setSimEnabled(true);
     this.schematic.setStale(null);
     this.schematic.setTopName(design.top);
@@ -386,7 +375,6 @@ export class App {
     if (!result.ok) {
       const warnings = result.warnings ?? [];
       this.editor.showMessages(result.errors, warnings);
-      this.statusbar.setProblems(result.errors.length, warnings.length);
       this.topbar.setStatus('error', plural(result.errors.length, 'error'));
       this.topbar.setSimEnabled(false);
       const first = result.errors[0];
@@ -398,8 +386,6 @@ export class App {
     this.design = result;
     this.editor.showMessages([], result.warnings);
     this.editor.setChipNames(result.chips.map((chip) => chip.name));
-    this.statusbar.setProblems(0, result.warnings.length);
-    this.statusbar.setStats(result.stats);
     const warningText = result.warnings.length > 0 ? ` · ${plural(result.warnings.length, 'warning')}` : '';
     this.topbar.setStatus(result.warnings.length > 0 ? 'warn' : 'ok', `${result.top} · ${formatCount(result.stats.gates)} ${result.stats.gates === 1 ? 'gate' : 'gates'}${warningText}`);
     this.topbar.setSimEnabled(true);
@@ -408,7 +394,7 @@ export class App {
     this.schematic.setTopName(result.top);
     this.schematic.setChips(result.chips.map((chip) => chip.name));
     this.path.compiled(result.top, result.inputs);
-    this.schematic.setGuide(this.path.current ? this.path.card : null);
+    this.schematic.setGuide(this.path.current ? this.path.card.root : null);
     this.path.check(LANG_CODE[this.files.lang]);
     this.syncVisual();
     this.schematic.setSettableInputs(result.inputs.filter((port) => port.name !== result.clock));
@@ -473,14 +459,13 @@ export class App {
   private setManual(manual: boolean): void {
     if (manual === this.manual) return;
     this.pause();
-    this.setBars({ ...this.bars, topbar: manual });
+    this.setBars({ topbar: manual });
     this.autoRun();
   }
 
   private setBars(bars: Bars): void {
     this.bars = bars;
     saveTopbar(bars.topbar);
-    saveStatusbar(bars.statusbar);
     this.shell.arrange(this.panes, bars);
     this.menu.setChecked('topbar', bars.topbar);
     this.syncSettings();
@@ -531,7 +516,6 @@ export class App {
       togglePane: (pane) => this.togglePane(pane),
       toggleTopbar: () => this.setManual(!this.manual),
       fit: () => this.schematic.fit(),
-      add: () => this.addParts(),
       guide: () => this.docs.toggle(),
       settings: () => this.settings.modal.open(),
     };
@@ -547,7 +531,7 @@ export class App {
       openProject: (id, source) => this.files.openPath(id, 'nand-to-computer', source),
       showChip: (chip, source) => this.showPuzzle(chip, source),
       setInput: (name, hex, width) => void this.engine?.setInput(name, hex, width),
-      freeBuild: () => void this.files.newProject().then(() => toast('Double-click an empty spot to add parts', 'info')),
+      freeBuild: () => void this.files.newProject(),
     });
   }
 
@@ -586,7 +570,6 @@ export class App {
       largeTerminals: this.largeTerminals,
       visual: this.visualEnabled,
       vim: this.vimEnabled,
-      statusbar: this.bars.statusbar,
       wireValues: this.wireValues,
     });
   }
@@ -659,11 +642,6 @@ export class App {
 
   private undoVisual(): void {
     if (!this.editor.undo()) toast('Nothing to undo', 'info');
-  }
-
-  private addParts(): void {
-    if (!this.panes.schematic) this.setPanes({ ...this.panes, schematic: true });
-    if (!this.schematic.openTools()) toast('Visual editing is off', 'info', 'Turn it on in Settings.');
   }
 
   private syncVisual(): void {

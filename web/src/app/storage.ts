@@ -10,7 +10,6 @@ const VIM_KEY = 'phdl.vim.v1';
 const VISUAL_KEY = 'phdl.visual.v2';
 const PANES_KEY = 'phdl.panes.v3';
 const TOPBAR_KEY = 'phdl.topbar.v2';
-const STATUSBAR_KEY = 'phdl.statusbar.v2';
 const LARGE_TERMINALS_KEY = 'phdl.largeterminals.v1';
 const WIRE_VALUES_KEY = 'phdl.wirevalues.v1';
 
@@ -39,8 +38,6 @@ export const saveVisual = (enabled: boolean): void => write(VISUAL_KEY, enabled 
 
 export const loadTopbar = (): boolean => read(TOPBAR_KEY) === '1';
 export const saveTopbar = (visible: boolean): void => write(TOPBAR_KEY, visible ? '1' : '0');
-export const loadStatusbar = (): boolean => read(STATUSBAR_KEY) === '1';
-export const saveStatusbar = (visible: boolean): void => write(STATUSBAR_KEY, visible ? '1' : '0');
 
 export const loadLargeTerminals = (): boolean => read(LARGE_TERMINALS_KEY) === '1';
 export const saveLargeTerminals = (enabled: boolean): void => write(LARGE_TERMINALS_KEY, enabled ? '1' : '0');

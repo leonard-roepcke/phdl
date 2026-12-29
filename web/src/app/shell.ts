@@ -9,14 +9,12 @@ export interface ShellParts {
   topbar: HTMLElement;
   schematic: HTMLElement;
   waveform: HTMLElement;
-  statusbar: HTMLElement;
   menu: HTMLElement;
   onHidePane(pane: PaneName): void;
 }
 
 export interface Bars {
   topbar: boolean;
-  statusbar: boolean;
 }
 
 export interface Shell {
@@ -83,7 +81,7 @@ export function createShell(parts: ShellParts): Shell {
     editorHost,
   ]);
   const workspace = el('main', { class: 'workspace' });
-  const root = el('div', { class: 'app' }, [parts.topbar, workspace, parts.statusbar]);
+  const root = el('div', { class: 'app' }, [parts.topbar, workspace]);
   const right = el('div', { class: 'right' });
   const editorResizer = createResizer({ axis: 'x', min: 340, max: () => window.innerWidth * 0.6, initial: layout.editor, onResize: persistingSetter(root, 'editor', '--editor-width', layout) });
   const editorResizerStacked = createResizer({ axis: 'y', min: 140, max: () => window.innerHeight * 0.6, initial: layout.editorHeight, onResize: persistingSetter(root, 'editorHeight', '--editor-height', layout) });
@@ -100,7 +98,6 @@ export function createShell(parts: ShellParts): Shell {
   function arrange(visibility: PaneVisibility, bars: Bars): void {
     applyPanes(workspace, visibility);
     root.classList.toggle('hide-topbar', !bars.topbar);
-    root.classList.toggle('hide-statusbar', !bars.statusbar);
     placeMenu(parts, slots, visibility, bars);
   }
 }

@@ -10,7 +10,6 @@ export interface SettingsState {
   largeTerminals: boolean;
   visual: boolean;
   vim: boolean;
-  statusbar: boolean;
   wireValues: WireValues;
 }
 
@@ -19,7 +18,6 @@ export interface SettingsActions {
   setLargeTerminals(enabled: boolean): void;
   setVisual(enabled: boolean): void;
   setVim(enabled: boolean): void;
-  setStatusbar(visible: boolean): void;
   setWireValues(values: { mode?: string; limit?: number }): void;
   resetPositions(): void;
   benchmark(): void;
@@ -65,7 +63,6 @@ export function createSettings(actions: SettingsActions): Settings {
   const large = toggle('Large inputs and outputs', 'large-terminals', actions.setLargeTerminals);
   const visual = toggle('Visual editing', 'visual', actions.setVisual);
   const vim = toggle('Vim keys', 'vim', actions.setVim);
-  const statusbar = toggle('Gate count bar', 'statusbar', actions.setStatusbar);
   const limit = el('input', { class: 'mn-input settings-limit', attrs: { type: 'number', min: '0', step: '10', 'aria-label': 'Hide wire values above this many wires' } });
   limit.addEventListener('change', () => actions.setWireValues({ limit: limit.value === '' ? Number.NaN : Number(limit.value) }));
   const limitRow = row('Hide above', 'Number of wires in a chip', limit, 'wireValues');
@@ -82,7 +79,6 @@ export function createSettings(actions: SettingsActions): Settings {
     row('Visual editing', 'Build by dragging wires', visual, 'visualToggle'),
     row('Show wire values', 'Colors, dots and numbers. Slows down large chips', segmented('Show wire values', 'wire-values', WIRE_MODES, (mode) => actions.setWireValues({ mode })), 'wireValues'),
     limitRow,
-    row('Gate count bar', 'Gates, registers and depth', statusbar, 'statusbar'),
     row('Vim keys', 'In the code editor', vim, 'vim'),
     row('Block positions', 'Undo all moved blocks of this chip', button('Reset', leaving(actions.resetPositions))),
     row('Benchmark', 'Measure raw simulation speed', button('Run', leaving(actions.benchmark)), 'benchmark'),
@@ -106,7 +102,6 @@ export function createSettings(actions: SettingsActions): Settings {
       large.checked = state.largeTerminals;
       visual.checked = state.visual;
       vim.checked = state.vim;
-      statusbar.checked = state.statusbar;
       limit.value = String(state.wireValues.limit);
       showNeeded(body, state.experience);
       limitRow.hidden ||= state.wireValues.mode !== 'auto';

@@ -217,11 +217,11 @@ export class SchematicPanel {
     const scope = `${view.path}|${view.chip}`;
     const identities = nodeIdentities(view);
     const edited = this.rendered?.scope === scope;
+    this.world.classList.remove('enter');
     clear(this.world);
     this.layer.select(null);
     this.world.append(output.wires, output.nodes, output.xray);
     if (!edited) {
-      this.world.classList.remove('enter');
       void this.world.getBoundingClientRect();
       this.world.classList.add('enter');
     }

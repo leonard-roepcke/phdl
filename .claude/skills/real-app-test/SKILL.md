@@ -25,3 +25,7 @@ Editor tab bar at laptop width (manual regression check, layout can't be unit-te
 Every visible name must show equal numbers (not cut off). Inactive tabs show as evenly spaced icons when space is short (0/0).
 
 Editor sideways scroll (manual regression check): load a design with long lines, run `eval:document.querySelector('.cm-scroller').scrollLeft=150`, screenshot. Line numbers must sit on a solid background with no code showing through.
+
+No flash on visual edits (manual regression check, needs real CSS animations): with any small design run
+`wait:1500,eval:document.querySelector(".world").onanimationstart=()=>{window.replayed=true},css:.palette-button.is-port,wait:1200,eval:String(window.replayed)`.
+It must print `"undefined"`; `"true"` means adding an input replays the entry fade-in on the whole schematic.

@@ -56,8 +56,7 @@
 }
 
 .crumbs,
-.legend,
-.schematic-controls {
+.legend {
   pointer-events: auto;
   display: flex;
   align-items: center;
@@ -137,27 +136,6 @@
 .legend i.lg-bus {
   background: var(--bus);
   height: 4px;
-}
-
-.schematic-controls {
-  position: absolute;
-  right: 10px;
-  bottom: 10px;
-  padding: 3px;
-  gap: 2px;
-}
-
-.schematic-controls .divider-v {
-  height: 16px;
-  margin: 0 2px;
-}
-
-.zoom-label {
-  width: 44px;
-  text-align: center;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--text-2);
 }
 
 .schematic-empty {
@@ -413,12 +391,6 @@
   transition: stroke 0.18s var(--ease);
 }
 
-.wire-halo {
-  stroke: var(--signal);
-  stroke-width: 6;
-  opacity: 0;
-}
-
 .wire-flow {
   stroke: var(--mn-on-status);
   stroke-width: 1.4;
@@ -475,6 +447,28 @@
 
 .wire.is-high .wire-slice {
   fill: var(--signal);
+}
+
+.schematic.hides-wire-values .wire-flow,
+.schematic.hides-wire-values .wire-label,
+.schematic.hides-wire-values .wire-label-box,
+.schematic.hides-wire-values .legend {
+  display: none;
+}
+
+.schematic.hides-wire-values .wire.is-bit .wire-core {
+  stroke: var(--text-3);
+  stroke-width: 1.6;
+  transition: none;
+}
+
+.schematic.hides-wire-values .wire.is-bus .wire-core {
+  stroke: color-mix(in srgb, var(--bus) 55%, var(--mn-surface));
+  transition: none;
+}
+
+.schematic.hides-wire-values .wire.is-high .wire-slice {
+  fill: var(--text-3);
 }
 
 @keyframes wire-flow {

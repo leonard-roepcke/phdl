@@ -638,6 +638,40 @@
   cursor: default;
 }
 
+.menu-row.is-choice,
+.menu-row.is-choice:hover {
+  background: none;
+  color: var(--text-1);
+}
+
+.app-menu-list .menu-limit-row {
+  display: none;
+  padding-left: 34px;
+}
+
+.app-menu-list .has-limit .menu-limit-row {
+  display: flex;
+}
+
+.menu-field {
+  height: 26px;
+  padding: 0 6px;
+  font: inherit;
+  color: var(--text-0);
+  background: var(--surface-1);
+  border: var(--mn-border) solid var(--border-strong);
+  border-radius: 6px;
+}
+
+.menu-field:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.menu-limit {
+  width: 68px;
+}
+
 .menu-switch {
   position: relative;
   flex: none;

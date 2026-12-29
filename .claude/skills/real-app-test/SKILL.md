@@ -29,3 +29,7 @@ Editor sideways scroll (manual regression check): load a design with long lines,
 No flash on visual edits (manual regression check, needs real CSS animations): with any small design run
 `wait:1500,eval:document.querySelector(".world").onanimationstart=()=>{window.replayed=true},css:.palette-button.is-port,wait:1200,eval:String(window.replayed)`.
 It must print `"undefined"`; `"true"` means adding an input replays the entry fade-in on the whole schematic.
+
+Wire values setting (menu, View): set it with `eval:` on `select[data-entry="wire-values"]` (`auto`, `on`, `off`) plus a `change` event; `.schematic` has the class `hides-wire-values` while they are hidden. Default is auto: hidden above 100 wires.
+
+Drawing speed: count `requestAnimationFrame` calls while idle and while sending `wheel` events, on `examples/10_cpu8.phdl` and on a generated chip with 400+ gates. Headless Chromium draws in software, so only compare runs on the same machine. Don't add `will-change` to the schematic: it was measured to make large chips much slower.

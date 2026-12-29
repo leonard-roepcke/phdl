@@ -169,7 +169,7 @@ export function renderNode(node: PlacedNode): SVGGElement {
 export function renderWire(wire: PlacedWire, sliceLabel: string | undefined): WireElements {
   const bus = wire.width > 1;
   const group = svg('g', { class: `wire ${bus ? 'is-bus' : 'is-bit'}${wire.back ? ' is-back' : ''}`, 'data-index': wire.index });
-  const paths = ['wire-hit', 'wire-halo', 'wire-core', 'wire-flow'].map((name) => svg('path', { class: name, d: wire.d }));
+  const paths = ['wire-hit', 'wire-core', 'wire-flow'].map((name) => svg('path', { class: name, d: wire.d }));
   group.append(...paths);
   const xrayPath = svg('path', { class: 'wire-core', d: wire.d });
   const xray = svg('g', { class: `wire wire-xray ${bus ? 'is-bus' : 'is-bit'}`, 'data-index': wire.index }, [xrayPath]);

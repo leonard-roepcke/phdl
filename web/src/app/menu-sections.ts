@@ -9,6 +9,10 @@ export interface MenuActions {
   toggleTopbar(): void;
   toggleStatusbar(): void;
   toggleLargeTerminals(): void;
+  fit(): void;
+  resetPositions(): void;
+  setWireValueMode(mode: string): void;
+  setWireValueLimit(limit: number): void;
   benchmark(): void;
   toggleVim(): void;
   toggleVisual(): void;
@@ -29,6 +33,18 @@ function viewSection(actions: MenuActions): MenuSection {
       { kind: 'toggle', id: 'topbar', label: 'Top bar & manual run', markup: ICONS.play, title: 'Projects, saving, light / dark and the run controls. While it is hidden, the simulation runs by itself at full speed', toggle: actions.toggleTopbar },
       { kind: 'toggle', id: 'statusbar', label: 'Gate count bar', markup: ICONS.gauge, title: 'Gates, registers and depth of the design', toggle: actions.toggleStatusbar },
       { kind: 'toggle', id: 'large-terminals', label: 'Large inputs & outputs', markup: ICONS.io, toggle: actions.toggleLargeTerminals },
+      {
+        kind: 'choice',
+        id: 'wire-values',
+        label: 'Wire values',
+        markup: ICONS.bolt,
+        title: 'Colors, moving dots and numbers that show what each wire carries. Hiding them makes large chips much faster',
+        options: [{ value: 'auto', label: 'Auto' }, { value: 'on', label: 'Always on' }, { value: 'off', label: 'Always off' }],
+        choose: actions.setWireValueMode,
+        limit: { before: 'Hide above', after: 'wires', option: 'auto', change: actions.setWireValueLimit },
+      },
+      { kind: 'action', id: 'fit', label: 'Fit to view', markup: ICONS.fit, title: 'Show the whole schematic', keys: ['F'], run: actions.fit },
+      { kind: 'action', id: 'reset-positions', label: 'Reset block positions', markup: ICONS.reset, title: 'Undo all moved blocks of this chip', run: actions.resetPositions },
     ],
   };
 }

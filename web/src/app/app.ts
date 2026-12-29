@@ -12,7 +12,8 @@ import { toast } from '../ui/toast';
 import { DEFAULT_SPEED_INDEX, SPEED_STEPS, formatCount, formatHz, speedLabel } from '../ui/speed';
 import { createShell, type Bars, type Shell } from './shell';
 import { DEFAULT_EXAMPLE, EXAMPLES, type Example } from './examples';
-import { hasSeenWelcome, loadLargeTerminals, loadPanes, loadStatusbar, loadTopbar, loadVim, loadVisual, markWelcomeSeen, saveLargeTerminals, savePanes, saveStatusbar, saveTopbar, saveVim, saveVisual } from './storage';
+import { hasSeenWelcome, loadLargeTerminals, loadPanes, loadStatusbar, loadTopbar, loadVim, loadVisual, loadWireValues, markWelcomeSeen, saveLargeTerminals, savePanes, saveStatusbar, saveTopbar, saveVim, saveVisual, saveWireValues } from './storage';
+import { parseWireValues, type WireValues } from '../schematic/wire-values';
 import { createAppMenu, type AppMenu } from '../ui/app-menu';
 import { menuSections, paneEntryId } from './menu-sections';
 import { PANE_NAMES, withPaneToggled, type PaneName, type PaneVisibility } from './pane-visibility';
@@ -69,6 +70,7 @@ export class App {
   private vimEnabled = loadVim();
   private visualEnabled = loadVisual();
   private largeTerminals = loadLargeTerminals();
+  private wireValues = loadWireValues();
   private panes: PaneVisibility = loadPanes();
   private bars: Bars = { topbar: loadTopbar(), statusbar: loadStatusbar() };
   private compiledOk = false;
@@ -88,6 +90,10 @@ export class App {
       toggleTopbar: () => this.setManual(!this.manual),
       toggleStatusbar: () => this.setBars({ ...this.bars, statusbar: !this.bars.statusbar }),
       toggleLargeTerminals: () => this.setLargeTerminals(!this.largeTerminals),
+      fit: () => this.schematic.fit(),
+      resetPositions: () => this.schematic.resetArrangement(),
+      setWireValueMode: (mode) => this.setWireValues(parseWireValues({ ...this.wireValues, mode })),
+      setWireValueLimit: (limit) => this.setWireValues(parseWireValues({ ...this.wireValues, limit })),
       benchmark: () => void this.benchmark(),
       toggleVim: () => this.setVim(!this.vimEnabled),
       toggleVisual: () => this.setVisual(!this.visualEnabled),
@@ -157,6 +163,7 @@ export class App {
     this.setVim(this.vimEnabled);
     this.setVisual(this.visualEnabled);
     this.setLargeTerminals(this.largeTerminals);
+    this.setWireValues(this.wireValues);
     this.setPanes(this.panes);
     this.setBars(this.bars);
     bindPaneNavigation([
@@ -496,6 +503,13 @@ export class App {
     saveLargeTerminals(enabled);
     this.schematic.setLargeTerminals(enabled);
     this.menu.setChecked('large-terminals', enabled);
+  }
+
+  private setWireValues(values: WireValues): void {
+    this.wireValues = values;
+    saveWireValues(values);
+    this.schematic.setWireValues(values);
+    this.menu.setChoice('wire-values', values.mode, values.limit);
   }
 
   private async reset(): Promise<void> {

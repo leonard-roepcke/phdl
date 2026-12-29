@@ -24,7 +24,16 @@ export interface ToggleEntry extends EntryBase {
   toggle(): void;
 }
 
-export type MenuEntry = ActionEntry | LinkEntry | ToggleEntry;
+export interface ChoiceEntry extends EntryBase {
+  kind: 'choice';
+  options: { value: string; label: string }[];
+  choose(value: string): void;
+  limit: { before: string; after: string; option: string; change(limit: number): void };
+}
+
+type RowEntry = ActionEntry | LinkEntry | ToggleEntry;
+
+export type MenuEntry = RowEntry | ChoiceEntry;
 
 export interface MenuSection {
   title: string;
@@ -37,6 +46,7 @@ export interface AppMenu {
   open(): void;
   close(): void;
   setChecked(id: string, checked: boolean): void;
+  setChoice(id: string, value: string, limit: number): void;
   setDisabled(id: string, disabled: boolean): void;
 }
 
@@ -45,7 +55,7 @@ function keyHints(keys: string[] | undefined): HTMLElement | null {
   return el('span', { class: 'menu-keys' }, keys.map((key) => el('kbd', { text: key })));
 }
 
-function entryChildren(entry: MenuEntry): HTMLElement[] {
+function entryChildren(entry: RowEntry): HTMLElement[] {
   const children = [icon(entry.markup), el('span', { class: 'menu-row-label', text: entry.label })];
   const keys = keyHints(entry.keys);
   if (keys) children.push(keys);
@@ -53,7 +63,27 @@ function entryChildren(entry: MenuEntry): HTMLElement[] {
   return children;
 }
 
-function entryElement(entry: MenuEntry, close: () => void): HTMLElement {
+function choiceElement(entry: ChoiceEntry): HTMLElement {
+  const select = el('select', { class: 'menu-field', attrs: { 'data-entry': entry.id, 'aria-label': entry.label } }, entry.options.map((option) => el('option', { text: option.label, attrs: { value: option.value } })));
+  const limit = el('input', { class: 'menu-field menu-limit', attrs: { type: 'number', min: '0', step: '10', 'aria-label': `${entry.label}: ${entry.limit.before} (${entry.limit.after})` } });
+  select.addEventListener('change', () => entry.choose(select.value));
+  limit.addEventListener('change', () => entry.limit.change(limit.value === '' ? Number.NaN : Number(limit.value)));
+  return el('div', { class: 'menu-choice', title: entry.title, attrs: { 'data-limit-option': entry.limit.option } }, [
+    el('div', { class: 'menu-row is-choice' }, [icon(entry.markup), el('span', { class: 'menu-row-label', text: entry.label }), select]),
+    el('label', { class: 'menu-row is-choice menu-limit-row' }, [el('span', { class: 'menu-row-label', text: entry.limit.before }), limit, el('span', { text: entry.limit.after })]),
+  ]);
+}
+
+function showChoice(select: HTMLSelectElement | null, value: string, limit: number): void {
+  const choice = select?.closest<HTMLElement>('.menu-choice');
+  const field = choice?.querySelector<HTMLInputElement>('.menu-limit');
+  if (!select || !choice || !field) return;
+  select.value = value;
+  field.value = String(limit);
+  choice.classList.toggle('has-limit', value === choice.dataset.limitOption);
+}
+
+function entryElement(entry: RowEntry, close: () => void): HTMLElement {
   const props = { class: `menu-row app-menu-${entry.id}`, title: entry.title, attrs: { role: entry.kind === 'toggle' ? 'menuitemcheckbox' : 'menuitem', tabindex: '-1', 'data-entry': entry.id } };
   if (entry.kind === 'link') {
     const link = el('a', { ...props, attrs: { ...props.attrs, href: entry.href, target: '_blank', rel: 'noopener' } }, entryChildren(entry));
@@ -76,7 +106,7 @@ function entryElement(entry: MenuEntry, close: () => void): HTMLElement {
 function sectionElements(section: MenuSection, close: () => void): HTMLElement[] {
   return [
     el('div', { class: 'menu-heading', text: section.title, attrs: { role: 'presentation' } }),
-    ...section.entries.map((entry) => entryElement(entry, close)),
+    ...section.entries.map((entry) => (entry.kind === 'choice' ? choiceElement(entry) : entryElement(entry, close))),
   ];
 }
 
@@ -145,6 +175,7 @@ export function createAppMenu(sections: MenuSection[]): AppMenu {
     open,
     close,
     setChecked: (id, checked) => entry(id)?.setAttribute('aria-checked', String(checked)),
+    setChoice: (id, value, limit) => showChoice(menu.querySelector<HTMLSelectElement>(`select[data-entry="${id}"]`), value, limit),
     setDisabled: (id, disabled) => entry(id)?.setAttribute('aria-disabled', String(disabled)),
   };
 }
@@ -170,5 +201,6 @@ function onMenuKey(event: KeyboardEvent, context: MenuKeyContext): void {
     context.close();
     return;
   }
+  if (event.target instanceof HTMLInputElement) return;
   if (moveFocus(context.menu, event.key)) event.preventDefault();
 }

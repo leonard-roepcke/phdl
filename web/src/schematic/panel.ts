@@ -13,7 +13,9 @@ import type { RemoveTarget } from '../visual/remove';
 import { renderLayout, type TerminalElements, type WireElements } from './render';
 import { absolutePositions, nodeIdentities, offsetsFromPositions } from './stable';
 import { fitTransform, type Transform } from './transform';
+import { DEFAULT_WIRE_VALUES, showsWireValues, type WireValues } from './wire-values';
 import { PanZoom, type DragMove } from './viewport';
+import { keepVisible, wireBoxes, type Box } from './visible';
 
 interface Rendered {
   key: string;
@@ -77,7 +79,6 @@ export class SchematicPanel {
   private readonly stage: SVGSVGElement;
   private readonly world: SVGGElement;
   private readonly crumbs: HTMLElement;
-  private readonly zoomLabel: HTMLElement;
   private readonly overlay: HTMLElement;
   private readonly banner: HTMLElement;
   private readonly panZoom: PanZoom;
@@ -97,6 +98,9 @@ export class SchematicPanel {
   private popover: InputPopover | null = null;
   private arrangements = new Map<string, Map<string, Offset>>();
   private terminalScale = 1;
+  private wireValues = DEFAULT_WIRE_VALUES;
+  private shownValues: (string | undefined)[] = [];
+  private drawnBoxes: Box[] | null = null;
 
   constructor(private readonly callbacks: SchematicCallbacks) {
     this.world = svg('g', { class: 'world' });
@@ -113,18 +117,16 @@ export class SchematicPanel {
     });
     this.stage = svg('svg', { class: 'schematic-svg' }, [this.world, this.layer.effects]);
     this.crumbs = el('nav', { class: 'crumbs', attrs: { 'aria-label': 'Hierarchy' } });
-    this.zoomLabel = el('span', { class: 'zoom-label', text: '100%' });
     this.overlay = el('div', { class: 'schematic-empty' });
     this.banner = el('div', { class: 'schematic-banner' });
     this.surface = el('div', { class: 'schematic-surface', attrs: { tabindex: '0', 'aria-label': 'Schematic: h j k l to pan, + - to zoom, 0 to fit' } }, [this.stage]);
     this.root = el('section', { class: 'panel schematic' }, [
       this.surface,
       el('div', { class: 'schematic-top' }, [this.crumbs, this.legend()]),
-      this.controls(),
       this.overlay,
       this.banner,
     ]);
-    this.panZoom = new PanZoom(this.surface, (transform, animate) => this.applyTransform(transform, animate), (target) => this.onTap(target), (target, clientX, clientY, touch) => this.grab(target, clientX, clientY, touch));
+    this.panZoom = new PanZoom(this.surface, (transform, animate) => this.applyTransform(transform, animate), (target) => this.onTap(target), (target, clientX, clientY, touch) => this.grab(target, clientX, clientY, touch), (transform) => this.limited(transform));
     document.addEventListener('pointerdown', (event) => {
       if (this.popover && !this.popover.root.contains(event.target as Node) && !(event.target as Element).closest?.('.terminal.is-settable')) this.closePopover();
     });
@@ -229,6 +231,8 @@ export class SchematicPanel {
     const remembered = saved ?? (this.rendered && edited ? absolutePositions(this.rendered) : null);
     const arrangement = remembered ? offsetsFromPositions(remembered, layout, identities) : (this.arrangements.get(view.chip) ?? new Map<string, Offset>());
     this.arrangements.set(view.chip, arrangement);
+    this.shownValues = [];
+    this.drawnBoxes = null;
     this.rendered = {
       key,
       layout,
@@ -269,6 +273,11 @@ export class SchematicPanel {
     if (!this.view) return;
     this.rebuild(this.view, structureKey(this.view));
     this.updateValues(this.view);
+  }
+
+  setWireValues(values: WireValues): void {
+    this.wireValues = values;
+    if (this.view) this.updateValues(this.view);
   }
 
   setVisual(enabled: boolean, chips: PaletteChip[]): void {
@@ -334,6 +343,21 @@ export class SchematicPanel {
     return moving ?? this.grabNode(target);
   }
 
+  private limited(transform: Transform): Transform {
+    this.drawnBoxes ??= this.measureBoxes();
+    return keepVisible(transform, this.drawnBoxes, this.surface.clientWidth, this.surface.clientHeight - (this.palette?.offsetHeight ?? 0));
+  }
+
+  private measureBoxes(): Box[] {
+    if (!this.rendered) return [];
+    const { layout, nodes, offsets } = this.rendered;
+    const blocks = layout.nodes.map((node) => {
+      const offset = offsets.get(node.id) ?? { x: 0, y: 0 };
+      return { left: node.left + offset.x, top: node.top + offset.y, width: node.width, height: node.height };
+    });
+    return [...blocks, ...layout.wires.flatMap((wire) => wireBoxes(movedWirePath(wire, nodes, offsets)))];
+  }
+
   private toWorld(clientX: number, clientY: number): { x: number; y: number } {
     const box = this.surface.getBoundingClientRect();
     const { tx, ty, scale } = this.panZoom.current;
@@ -359,6 +383,7 @@ export class SchematicPanel {
 
   private placeNode(id: string): void {
     if (!this.rendered) return;
+    this.drawnBoxes = null;
     const { groups, offsets, wiresByNode: attached, nodes, wires } = this.rendered;
     const offset = offsets.get(id) ?? { x: 0, y: 0 };
     groups.get(id)?.setAttribute('transform', `translate(${offset.x} ${offset.y})`);
@@ -377,7 +402,18 @@ export class SchematicPanel {
 
   private updateValues(view: SchematicView): void {
     if (!this.rendered) return;
+    const showing = showsWireValues(this.wireValues, view.edges.length);
+    this.root.classList.toggle('hides-wire-values', !showing);
+    if (showing) this.updateWires(view);
+    for (const port of view.ports) this.updateTerminal(`${port.dir}:${port.name}`, port.value);
+    this.portValues = new Map(view.ports.filter((port) => port.dir === 'in').map((port) => [port.name, port.value]));
+    if (this.popover) this.popover.update(parseHex(this.portValues.get(this.popover.port.name)));
+  }
+
+  private updateWires(view: SchematicView): void {
     view.edges.forEach((edge, index) => {
+      if (index in this.shownValues && this.shownValues[index] === edge.value) return;
+      this.shownValues[index] = edge.value;
       const elements = this.rendered?.wires.get(index);
       if (!elements) return;
       const high = isHigh(edge.value);
@@ -389,9 +425,6 @@ export class SchematicPanel {
       elements.label.textContent = text;
       elements.labelBox.setAttribute('width', String(labelWidth(text)));
     });
-    for (const port of view.ports) this.updateTerminal(`${port.dir}:${port.name}`, port.value);
-    this.portValues = new Map(view.ports.filter((port) => port.dir === 'in').map((port) => [port.name, port.value]));
-    if (this.popover) this.popover.update(parseHex(this.portValues.get(this.popover.port.name)));
   }
 
   private get inputsEditable(): boolean {
@@ -466,7 +499,6 @@ export class SchematicPanel {
     const grid = 22 * transform.scale;
     this.surface.style.backgroundSize = `${grid}px ${grid}px`;
     this.surface.style.backgroundPosition = `${transform.tx}px ${transform.ty}px`;
-    this.zoomLabel.textContent = `${Math.round(transform.scale * 100)}%`;
     if (this.popover) requestAnimationFrame(() => this.placePopover());
     if (!animate) this.surface.dataset.fitted = 'false';
   }
@@ -557,18 +589,5 @@ export class SchematicPanel {
   private legend(): HTMLElement {
     const item = (className: string, label: string) => el('span', { class: 'legend-item' }, [el('i', { class: className }), label]);
     return el('div', { class: 'legend' }, [item('lg-high', 'high'), item('lg-low', 'low'), item('lg-bus', 'bus')]);
-  }
-
-  private controls(): HTMLElement {
-    const button = (markup: string, title: string, action: () => void) =>
-      el('button', { class: 'icon-button', title, on: { click: action } }, [icon(markup)]);
-    return el('div', { class: 'schematic-controls' }, [
-      button(ICONS.minus, 'Zoom out', () => this.panZoom.zoomBy(1 / 1.25)),
-      this.zoomLabel,
-      button(ICONS.plus, 'Zoom in', () => this.panZoom.zoomBy(1.25)),
-      el('span', { class: 'divider-v' }),
-      button(ICONS.fit, 'Fit to view (F)', () => this.fit()),
-      button(ICONS.reset, 'Reset node positions', () => this.resetArrangement()),
-    ]);
   }
 }

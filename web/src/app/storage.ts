@@ -1,3 +1,4 @@
+import { parseWireValues, type WireValues } from '../schematic/wire-values';
 import { parseVisibility, type PaneVisibility } from './pane-visibility';
 
 const LAYOUT_KEY = 'phdl.layout.v1';
@@ -8,6 +9,7 @@ const PANES_KEY = 'phdl.panes.v2';
 const TOPBAR_KEY = 'phdl.topbar.v1';
 const STATUSBAR_KEY = 'phdl.statusbar.v1';
 const LARGE_TERMINALS_KEY = 'phdl.largeterminals.v1';
+const WIRE_VALUES_KEY = 'phdl.wirevalues.v1';
 
 function read(key: string): string | null {
   try {
@@ -39,6 +41,16 @@ export const saveStatusbar = (visible: boolean): void => write(STATUSBAR_KEY, vi
 
 export const loadLargeTerminals = (): boolean => read(LARGE_TERMINALS_KEY) === '1';
 export const saveLargeTerminals = (enabled: boolean): void => write(LARGE_TERMINALS_KEY, enabled ? '1' : '0');
+
+export function loadWireValues(): WireValues {
+  try {
+    return parseWireValues(JSON.parse(read(WIRE_VALUES_KEY) ?? 'null'));
+  } catch {
+    return parseWireValues(null);
+  }
+}
+
+export const saveWireValues = (values: WireValues): void => write(WIRE_VALUES_KEY, JSON.stringify(values));
 
 export function loadPanes(): PaneVisibility {
   try {

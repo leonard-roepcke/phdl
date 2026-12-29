@@ -29,6 +29,7 @@ export class PanZoom {
     private readonly apply: (transform: Transform, animate: boolean) => void,
     private readonly onTap: (target: Element) => void = () => undefined,
     private readonly grab: (target: Element, clientX: number, clientY: number, touch: boolean) => DragMove | null = () => null,
+    private readonly limit: (transform: Transform) => Transform = (transform) => transform,
   ) {
     surface.addEventListener('wheel', (event) => this.onWheel(event), { passive: false });
     surface.addEventListener('pointerdown', (event) => this.onPointerDown(event));
@@ -42,8 +43,8 @@ export class PanZoom {
   }
 
   set(transform: Transform, animate = false): void {
-    this.transform = transform;
-    this.apply(transform, animate);
+    this.transform = this.limit(transform);
+    this.apply(this.transform, animate);
   }
 
   panBy(dx: number, dy: number): void {

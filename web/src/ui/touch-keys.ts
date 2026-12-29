@@ -8,6 +8,7 @@ export interface TouchKeys {
 }
 
 interface KeyActions {
+  submitLabel: string;
   onSubmit(): void;
   onCancel(): void;
 }
@@ -95,6 +96,6 @@ export function createLetterKeys(input: HTMLInputElement, actions: KeyActions): 
   return mountKeys(input, 'letter-keys', [
     preview,
     ...rows.map(keyRow),
-    keyRow([key('Cancel', actions.onCancel, 'is-quiet is-wide'), key('Create block', actions.onSubmit, 'is-primary is-wide')]),
+    keyRow([key('Cancel', actions.onCancel, 'is-quiet is-wide'), key(actions.submitLabel, actions.onSubmit, 'is-primary is-wide')]),
   ]);
 }

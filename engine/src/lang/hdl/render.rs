@@ -135,6 +135,18 @@ impl Namer {
     }
 }
 
+fn is_idle(net: &Netlist, uses: &[Uses], signal: usize) -> bool {
+    let Owner::Part { part, .. } = net.signals[signal].owner else {
+        return false;
+    };
+    let idle = |used: &Uses| !used.whole && used.ranges.is_empty() && used.drives.is_empty();
+    net.signals[signal].hint.is_some()
+        && net.parts[part]
+            .outputs
+            .iter()
+            .all(|(_, _, output)| idle(&uses[*output]))
+}
+
 fn allocate(net: &Netlist, uses: &[Uses]) -> Names {
     let ports = net
         .inputs
@@ -151,7 +163,7 @@ fn allocate(net: &Netlist, uses: &[Uses]) -> Names {
     let mut main = vec![String::new(); net.signals.len()];
     let mut ranges = HashMap::new();
     for (signal, used) in uses.iter().enumerate() {
-        if !used.whole && used.ranges.is_empty() {
+        if !used.whole && used.ranges.is_empty() && !is_idle(net, uses, signal) {
             continue;
         }
         main[signal] = match &net.signals[signal].hint {
@@ -197,7 +209,7 @@ fn part_line(net: &Netlist, part: &HdlPart, uses: &[Uses], names: &Names) -> Str
     for (pin, pin_width, signal) in &part.outputs {
         let used = &uses[*signal];
         let width = net.signals[*signal].width;
-        if used.whole {
+        if used.whole || is_idle(net, uses, *signal) {
             conns.push(format!(
                 "{}={}",
                 pin_ref(pin, 0, width - 1, *pin_width),
@@ -227,7 +239,11 @@ fn advance(sig: Sig, offset: usize) -> Sig {
 
 fn buffer_lines(net: &Netlist, names: &Names) -> Vec<String> {
     let mut lines = Vec::new();
-    for (name, bits) in &net.outputs {
+    let driven = net
+        .outputs
+        .iter()
+        .filter(|(_, bits)| bits.iter().any(|sig| *sig != Sig::Zero));
+    for (name, bits) in driven {
         for run in runs(bits)
             .into_iter()
             .filter(|run| part_signal(net, run.start).is_none())

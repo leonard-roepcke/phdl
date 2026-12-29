@@ -337,3 +337,66 @@ CHIP Top {
     assert!(!back.contains("CHIP PC"), "{back}");
     assert_equivalent((Lang::Hdl, hdl), (Lang::Hdl, &back), 100);
 }
+
+fn hdl_of(phdl: &str) -> String {
+    from_phdl(Lang::Hdl, phdl).expect("translates")
+}
+
+#[test]
+fn one_bit_xor_needs_no_helper_chip() {
+    assert!(!hdl_of("chip Main(a, b) -> out:\n    out = a ^ b\n").contains("Xor16"));
+}
+
+#[test]
+fn helper_chips_are_not_duplicated_by_repeated_translation() {
+    let sources = [
+        "chip Main(a[8], b[8]) -> out[8]:\n    out = a ^ b\n",
+        "chip Main(a[2]) -> out[4]:\n    out = rom(a, [1, 2, 7, 9], width=4)\n",
+    ];
+    for source in sources {
+        let first = hdl_of(source);
+        let second = hdl_of(&phdl_of(&first));
+        assert_eq!(
+            first.matches("CHIP ").count(),
+            second.matches("CHIP ").count(),
+            "{second}"
+        );
+        assert_eq!(second, hdl_of(&phdl_of(&second)));
+        assert_equivalent((Lang::Phdl, source), (Lang::Hdl, &second), 16);
+    }
+}
+
+#[test]
+fn unwired_parts_survive_the_round_trip_with_their_names() {
+    let calls = [
+        "and_(_, _)",
+        "or_(a, _)",
+        "xor(_, _)",
+        "nand(a, _)",
+        "nor(_, _)",
+        "xnor(_, a)",
+        "not_(_)",
+        "Inner(_)",
+    ];
+    for call in calls {
+        let source = format!(
+            "chip Main(a) -> out:\n    part1 = {call}\n    out = _\n\nchip Inner(in1) -> out1:\n    out1 = _\n"
+        );
+        let hdl = hdl_of(&source);
+        let phdl = phdl_of(&hdl);
+        assert!(phdl.contains("    part1 = "), "{call}\n{hdl}\n{phdl}");
+        assert!(phdl.contains('_'), "{phdl}");
+        assert!(phdl.contains("    out = _\n"), "{phdl}");
+        assert_eq!(hdl, hdl_of(&phdl), "{call}");
+        assert_equivalent((Lang::Phdl, &source), (Lang::Hdl, &hdl), 8);
+    }
+}
+
+#[test]
+fn wide_unwired_parts_survive_the_round_trip() {
+    let source = "chip Main(a[8]) -> out[8]:\n    part1 = and_(a, _)\n    out = part1\n    part2 = or_(a, _)\n";
+    let hdl = hdl_of(source);
+    let phdl = phdl_of(&hdl);
+    assert!(phdl.contains("part2 = or_(a, _)"), "{hdl}\n{phdl}");
+    assert_eq!(hdl, hdl_of(&phdl));
+}

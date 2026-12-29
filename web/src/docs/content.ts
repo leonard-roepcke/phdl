@@ -179,7 +179,9 @@ export const DOC_SECTIONS: DocSection[] = [
     lead: 'Turn on Visual in the menu to build circuits in the schematic; the code is written for you.',
     blocks: [
       { type: 'table', rows: [
-        ['+ Input · + Output', 'add a port to the chip shown in the schematic'],
+        ['+ Input · + Output', 'add a port to the chip shown in the schematic, with the number of bits chosen next to them'],
+        ['bits', 'select an input or output first to change its width'],
+        ['chip menu · + New chip', 'create an empty chip and open it'],
         ['AND … NOT · + Chip', 'add a gate or an instance of another chip'],
         ['+ New block', 'name your own block; it is placed here, select it and press Open (or double-click it) to build what is inside'],
         ['drag output → input', 'connect them; the target port glows when you are close enough'],

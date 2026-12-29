@@ -16,7 +16,8 @@ import { hasSeenWelcome, loadLargeTerminals, loadPanes, loadVim, loadVisual, mar
 import { createAppMenu, type AppMenu } from '../ui/app-menu';
 import { menuSections, paneEntryId } from './menu-sections';
 import { PANE_NAMES, withPaneToggled, type PaneName, type PaneVisibility } from './pane-visibility';
-import { addBlock, addInput, addOutput, addPart, connect, disconnect, moveConnection, type ConnectTarget, type EditResult } from '../visual/edit';
+import { addBlock, addChip, addInput, addOutput, addPart, blockName, connect, disconnect, moveConnection, setPortWidth, type ConnectTarget, type EditResult } from '../visual/edit';
+import { withoutSpareWires } from '../visual/source';
 import { remove, type RemoveTarget } from '../visual/remove';
 import type { PaletteItem } from '../visual/palette';
 import { ProjectController, type SharedDesign } from '../files/controller';
@@ -104,6 +105,8 @@ export class App {
       onPickChip: (name) => this.openChip(name),
       onVisualAdd: (item, chip) => this.onVisualAdd(item, chip),
       onVisualUndo: () => { if (!this.editor.undo()) toast('Nothing to undo', 'info'); },
+      onVisualWidth: (port, width, chip) => this.applyVisualEdit(chip, (source) => setPortWidth(source, chip, port, width)),
+      onNewChip: (name) => this.createChip(name),
       onVisualConnect: (from, target, chip) => this.onVisualConnect(from, target, chip),
       onVisualDelete: (target, chip) => this.onVisualDelete(target, chip),
       onVisualMove: (from, to, chip) => this.onVisualMove(from, to, chip),
@@ -501,8 +504,8 @@ export class App {
   }
 
   private onVisualAdd(item: PaletteItem, chip: string): void {
-    if (item.kind === 'input') this.applyVisualEdit(chip, (source) => addInput(source, chip));
-    else if (item.kind === 'output') this.applyVisualEdit(chip, (source) => addOutput(source, chip));
+    if (item.kind === 'input') this.applyVisualEdit(chip, (source) => addInput(source, chip, item.width));
+    else if (item.kind === 'output') this.applyVisualEdit(chip, (source) => addOutput(source, chip, item.width));
     else if (item.kind === 'block') this.applyVisualEdit(chip, (source) => addBlock(source, chip, item.name));
     else this.applyVisualEdit(chip, (source) => addPart(source, chip, item.callee, item.args));
   }
@@ -538,30 +541,49 @@ export class App {
 
   private applyVisualEdit(chip: string, change: (source: string) => EditResult): void {
     if (this.files.tab !== 'design' || !this.design?.chips.some((candidate) => candidate.name === chip)) return;
-    if (this.files.lang !== 'phdl') {
-      void this.applyTranslatedEdit(this.files.lang, change);
-      return;
-    }
+    void this.applyEdit(change);
+  }
+
+  private createChip(typed: string): void {
+    if (this.files.tab !== 'design') this.files.switchTab('design');
+    void this.applyEdit((source) => addChip(source, typed), blockName(typed));
+  }
+
+  private refuseEdit(detail: string): void {
+    toast('Can\'t change that visually', 'warning', detail);
+    this.syncVisual();
+  }
+
+  private openCreated(name: string | undefined): void {
+    const lang = this.files.lang;
+    const created = name && [name, `My${name}`].find((candidate) => definesChip(this.editor.getSource(), candidate, lang));
+    if (!created) return;
+    this.chipChoice.set(this.files.project.id, created);
+    this.schematic.navigate('');
+  }
+
+  private async applyEdit(change: (source: string) => EditResult, created?: string): Promise<void> {
+    if (this.files.lang !== 'phdl') return this.applyTranslatedEdit(this.files.lang, change, created);
     const result = change(this.editor.getSource());
-    if (!result.ok) {
-      toast('Can\'t change that visually', 'warning', result.error);
-      return;
-    }
+    if (!result.ok) return this.refuseEdit(result.error);
     this.editor.replaceSource(result.source);
+    this.openCreated(created);
     void this.compileNow();
   }
 
-  private async applyTranslatedEdit(lang: Lang, change: (source: string) => EditResult): Promise<void> {
+  private async applyTranslatedEdit(lang: Lang, change: (source: string) => EditResult, created?: string): Promise<void> {
     const text = this.editor.getSource();
     const phdl = await this.translateDesign(lang, 'phdl', text);
-    if (!phdl.ok) return void toast('Can\'t change that visually', 'warning', `Translating to phdl failed: line ${phdl.error.line}: ${phdl.error.msg}`);
+    if (!phdl.ok) return this.refuseEdit(`Translating to phdl failed: line ${phdl.error.line}: ${phdl.error.msg}`);
     const edited = change(phdl.texts.phdl ?? '');
-    if (!edited.ok) return void toast('Can\'t change that visually', 'warning', edited.error);
-    const back = await this.translateDesign('phdl', lang, edited.source);
-    if (!back.ok) return void toast('Can\'t change that visually', 'warning', `Translating back failed: line ${back.error.line}: ${back.error.msg}`);
+    if (!edited.ok) return this.refuseEdit(edited.error);
+    const phdlSource = withoutSpareWires(edited.source);
+    const back = await this.translateDesign('phdl', lang, phdlSource);
+    if (!back.ok) return this.refuseEdit(`Translating back failed: line ${back.error.line}: ${back.error.msg}`);
     if (this.editor.getSource() !== text) return;
     this.editor.replaceSource(back.texts[keysOf('design', lang)[0]] ?? text);
-    this.files.replaceProject(withGenerated(this.files.project, 'design', 'phdl', { phdl: edited.source }));
+    this.files.replaceProject(withGenerated(this.files.project, 'design', 'phdl', { phdl: phdlSource }));
+    this.openCreated(created);
     void this.compileNow();
   }
 

@@ -149,16 +149,18 @@ impl<'a> Ctx<'a> {
             .copied()
             .filter(|sig| not_constant(*sig).is_none())
             .collect();
-        let mut inverted = signals
-            .chunks(16)
+        let mut inverted = self.not_parts(&signals).into_iter();
+        bits.iter()
+            .map(|sig| not_constant(*sig).unwrap_or_else(|| inverted.next().unwrap_or(Sig::Zero)))
+            .collect()
+    }
+
+    pub fn not_parts(&mut self, bits: &[Sig]) -> Vec<Sig> {
+        bits.chunks(16)
             .flat_map(|chunk| match chunk {
                 [single] => self.net.add_one("Not", vec![pin("in", 1, &[*single])], 1, 1),
                 _ => self.net.add_one("Not16", vec![pin("in", 16, chunk)], 16, chunk.len()),
             })
-            .collect::<Vec<Sig>>()
-            .into_iter();
-        bits.iter()
-            .map(|sig| not_constant(*sig).unwrap_or_else(|| inverted.next().unwrap_or(Sig::Zero)))
             .collect()
     }
 
@@ -171,9 +173,9 @@ impl<'a> Ctx<'a> {
         self.apply(&plan, |ctx, lefts, rights| ctx.binary_parts(gate, lefts, rights))
     }
 
-    fn binary_parts(&mut self, gate: Gate, left: &[Sig], right: &[Sig]) -> Vec<Sig> {
+    pub fn binary_parts(&mut self, gate: Gate, left: &[Sig], right: &[Sig]) -> Vec<Sig> {
         let (one_bit, wide) = gate_names(gate);
-        let wide = if gate == Gate::Xor {
+        let wide = if gate == Gate::Xor && left.len() > 1 {
             self.xor16()
         } else {
             wide.to_string()

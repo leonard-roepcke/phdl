@@ -1,10 +1,11 @@
 import { el, icon } from '../util/dom';
 import { ICONS } from '../ui/icons';
-import { createLetterKeys, type TouchKeys } from '../ui/touch-keys';
-import { touchKeysNeeded } from '../ui/keyboard-presence';
+import { createNameField } from '../ui/name-field';
 import { GATE_CALLEES } from './edit';
 
-export type PaletteItem = { kind: 'input' } | { kind: 'output' } | { kind: 'part'; callee: string; args: number } | { kind: 'block'; name: string };
+export type PaletteItem = { kind: 'input'; width: number } | { kind: 'output'; width: number } | { kind: 'part'; callee: string; args: number } | { kind: 'block'; name: string };
+
+const WIDTHS = [...Array.from({ length: 16 }, (_, i) => i + 1), 24, 32, 64];
 
 export interface PaletteChip {
   name: string;
@@ -25,54 +26,56 @@ function chipPicker(chips: PaletteChip[], onAdd: (item: PaletteItem) => void): H
 }
 
 function blockCreator(onAdd: (item: PaletteItem) => void): HTMLElement {
-  const input = el('input', { class: 'palette-name', attrs: { type: 'text', placeholder: 'Block name', 'aria-label': 'Name of the new block', spellcheck: 'false', autocomplete: 'off' } });
   const button = el('button', { class: 'palette-button', title: 'Create your own block and place it here; select it and press Open to build what is inside' }, ['+ New block']);
-  const root = el('div', { class: 'palette-new' }, [button, input]);
-  let keys: TouchKeys | null = null;
-  const submit = () => {
-    if (input.value.trim() === '') return;
-    const name = input.value;
-    setNaming(false);
-    onAdd({ kind: 'block', name });
-  };
-  const showKeys = (naming: boolean) => {
-    keys?.remove();
-    input.inputMode = 'text';
-    keys = naming && touchKeysNeeded() ? createLetterKeys(input, { onSubmit: submit, onCancel: () => setNaming(false) }) : null;
-    if (keys) document.body.append(keys.root);
-  };
-  const setNaming = (naming: boolean) => {
-    root.classList.toggle('is-naming', naming);
-    input.value = '';
-    showKeys(naming);
-    if (naming) input.focus();
-  };
-  button.addEventListener('click', () => setNaming(true));
-  input.addEventListener('blur', () => setNaming(false));
-  input.addEventListener('keydown', (event) => {
-    event.stopPropagation();
-    if (event.key === 'Escape') setNaming(false);
-    if (event.key === 'Enter') submit();
+  const field = createNameField({
+    placeholder: 'Block name',
+    submitLabel: 'Create block',
+    onSubmit: (name) => onAdd({ kind: 'block', name }),
+    onNaming: (naming) => root.classList.toggle('is-naming', naming),
   });
+  const root = el('div', { class: 'palette-new' }, [button, field.input]);
+  button.addEventListener('click', () => field.start());
   return root;
+}
+
+function widthLabel(width: number): string {
+  return width === 1 ? '1 bit' : `${width} bits`;
+}
+
+export function showWidth(select: HTMLSelectElement, width: number): void {
+  const widths = [...new Set([...WIDTHS, width])].sort((left, right) => left - right);
+  select.replaceChildren(...widths.map((option) => el('option', { text: widthLabel(option), attrs: { value: String(option) } })));
+  select.value = String(width);
+}
+
+function widthPicker(onWidth: (width: number) => void): HTMLSelectElement {
+  const select = el('select', { class: 'palette-chips palette-width', title: 'Bits of the next input or output, or of the selected one', attrs: { 'aria-label': 'Port width in bits' } });
+  select.addEventListener('change', () => onWidth(Number(select.value)));
+  showWidth(select, 1);
+  return select;
 }
 
 export interface PaletteActions {
   onAdd(item: PaletteItem): void;
+  onWidth(width: number): void;
   onOpen(): void;
   onUndo(): void;
   onDelete(): void;
 }
 
-export function createPalette(chips: PaletteChip[], { onAdd, onOpen, onUndo, onDelete }: PaletteActions): HTMLElement {
-  const button = (label: string, title: string, item: PaletteItem, className = '') =>
-    el('button', { class: `palette-button ${className}`, title, on: { click: () => onAdd(item) } }, [label]);
+export function createPalette(chips: PaletteChip[], { onAdd, onWidth, onOpen, onUndo, onDelete }: PaletteActions): HTMLElement {
+  const button = (label: string, title: string, item: PaletteItem) =>
+    el('button', { class: 'palette-button', title, on: { click: () => onAdd(item) } }, [label]);
+  const width = widthPicker(onWidth);
+  const portButton = (kind: 'input' | 'output', label: string) =>
+    el('button', { class: 'palette-button is-port', title: `Add an ${kind} with the chosen number of bits`, on: { click: () => onAdd({ kind, width: Number(width.value) }) } }, [label]);
   const gates = Object.entries(GATE_CALLEES).map(([callee, gate]) => button(gate.label, `Add a ${gate.label} gate`, { kind: 'part', callee, args: gate.args }));
   return el('div', { class: 'visual-palette' }, [
     el('div', { class: 'palette-parts' }, [
       el('div', { class: 'palette-title', title: 'Add parts with these buttons, drag from an output dot to an input dot to connect them, select a block to open or delete it. The code updates as you go.' }, [icon(ICONS.pencil), el('span', { text: 'Build' })]),
-      button('+ Input', 'Add an input port', { kind: 'input' }, 'is-port'),
-      button('+ Output', 'Add an output port', { kind: 'output' }, 'is-port'),
+      portButton('input', '+ Input'),
+      portButton('output', '+ Output'),
+      width,
       el('div', { class: 'palette-divider' }),
       ...gates,
       el('div', { class: 'palette-divider' }),

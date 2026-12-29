@@ -131,6 +131,20 @@ export function usesOf(block: ChipBlock, name: string, except: number): number[]
   return lines;
 }
 
+function isSpareWire(lines: string[], at: number): boolean {
+  const name = /^\s+(\w+)\s*:\s*Wire\b/.exec(lines[at])?.[1];
+  const header = headerLines(lines).filter((line) => line < at).at(-1);
+  if (!name || header === undefined) return false;
+  const block = blockAt(lines, header);
+  const definition = assignmentLine(block, name);
+  return definition >= 0 && usesOf(block, name, at).every((line) => line > definition);
+}
+
+export function withoutSpareWires(source: string): string {
+  const lines = source.split('\n');
+  return lines.filter((_, at) => !isSpareWire(lines, at)).join('\n');
+}
+
 export function updateCallers(lines: string[], header: number, update: (line: string) => string): string[] {
   return lines.map((line, i) => (i === header || /^\s*#/.test(line) ? line : update(line)));
 }

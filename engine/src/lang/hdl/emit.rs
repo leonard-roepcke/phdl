@@ -1,5 +1,5 @@
 use super::builtins::{Builtin, Form, Role, phdl_ident};
-use super::check::{Callee, PartModel, Pins, portion};
+use super::check::{Callee, PartModel, PinKind, Pins, portion};
 use super::parser::{Conn, Sub, Value};
 
 pub struct Operand {
@@ -200,6 +200,9 @@ fn inline_lines(part: &PartModel, builtin: &Builtin, index: usize, pins: &Pins) 
             (*role, operand(&conns_on(part, pin), *width, used, pins))
         })
         .collect();
+    if let Some(call) = open_gate_text(builtin.name, &operands, &outs, window, pins) {
+        return assign_lines(&call, &outs, window, index, pins);
+    }
     let any_signal = operands
         .iter()
         .any(|(role, operand)| *role == Role::Pair && !operand.konst);
@@ -214,6 +217,43 @@ fn inline_lines(part: &PartModel, builtin: &Builtin, index: usize, pins: &Pins) 
                 text.replace(&format!("{{{pin}}}"), &value)
             });
     assign_lines(&expr, &outs, window, index, pins)
+}
+
+fn drives_output(conn: &Conn, pins: &Pins) -> bool {
+    matches!(&conn.value, Value::Name { name, .. } if matches!(pins.get(name), Some((PinKind::Output, _))))
+}
+
+fn gate_callee(chip: &str) -> Option<&'static str> {
+    match chip {
+        "And" | "And16" => Some("and_"),
+        "Or" | "Or16" => Some("or_"),
+        "Xor" => Some("xor"),
+        "Not" | "Not16" => Some("not_"),
+        "Nand" => Some("nand"),
+        _ => None,
+    }
+}
+
+fn open_gate_text(
+    chip: &str,
+    operands: &[(Role, Operand)],
+    outs: &[&Conn],
+    width: usize,
+    pins: &Pins,
+) -> Option<String> {
+    let callee = gate_callee(chip)?;
+    let is_open = |operand: &Operand| operand.konst && operand.text == "0";
+    let open = operands.iter().filter(|(_, operand)| is_open(operand)).count();
+    let all_open = open == operands.len();
+    let buffers_output = callee == "or_" && !all_open && outs.iter().all(|conn| drives_output(conn, pins));
+    if open == 0 || buffers_output || (all_open && width > 1) {
+        return None;
+    }
+    let args: Vec<&str> = operands
+        .iter()
+        .map(|(_, operand)| if is_open(operand) { "_" } else { operand.text.as_str() })
+        .collect();
+    Some(format!("{callee}({})", args.join(", ")))
 }
 
 fn assign_lines(expr: &str, outs: &[&Conn], width: usize, index: usize, pins: &Pins) -> Vec<String> {
@@ -255,7 +295,12 @@ fn call_lines(part: &PartModel, index: usize, pins: &Pins) -> Vec<String> {
             let value = if conns.is_empty() {
                 "_".to_string()
             } else {
-                operand(&conns, *width, *width, pins).text
+                let value = operand(&conns, *width, *width, pins);
+                if value.konst && value.text == "0" {
+                    "_".to_string()
+                } else {
+                    value.text
+                }
             };
             format!("{}={value}", phdl_ident(pin))
         })
@@ -328,7 +373,11 @@ pub fn undriven_lines(outputs: &[(String, usize)], parts: &[PartModel]) -> Vec<S
             }
             gaps(&driven)
                 .into_iter()
-                .map(|(lo, hi)| format!("{}{} = 0", phdl_ident(name), slice_text(lo, hi, *width)))
+                .map(|(lo, hi)| {
+                    let slice = slice_text(lo, hi, *width);
+                    let value = if slice.is_empty() { "_" } else { "0" };
+                    format!("{}{slice} = {value}", phdl_ident(name))
+                })
                 .collect::<Vec<_>>()
         })
         .collect()

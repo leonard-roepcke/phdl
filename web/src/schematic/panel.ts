@@ -5,8 +5,9 @@ import { formatDecimal, formatHex, isHigh, parseHex } from '../util/hex';
 import { ICONS } from '../ui/icons';
 import { layoutView, type Layout, type PlacedNode, type PlacedWire } from './layout';
 import { contentBox, movedWirePath, snapped, type Offset } from './arrange';
-import type { ConnectTarget } from '../visual/edit';
-import { createPalette, type PaletteChip, type PaletteItem } from '../visual/palette';
+import type { ConnectTarget, PortTarget } from '../visual/edit';
+import { createNameField } from '../ui/name-field';
+import { createPalette, showWidth, type PaletteChip, type PaletteItem } from '../visual/palette';
 import { VisualLayer } from '../visual/layer';
 import type { RemoveTarget } from '../visual/remove';
 import { renderLayout, type TerminalElements, type WireElements } from './render';
@@ -35,12 +36,15 @@ export interface SchematicCallbacks {
   onArrange(chip: string, positions: Map<string, Offset> | null): void;
   onVisualAdd(item: PaletteItem, chip: string): void;
   onVisualUndo(): void;
+  onVisualWidth(port: PortTarget, width: number, chip: string): void;
+  onNewChip(name: string): void;
   onVisualConnect(from: string | null, target: ConnectTarget | null, chip: string): void;
   onVisualDelete(target: RemoveTarget | null, chip: string): void;
   onVisualMove(from: ConnectTarget | null, to: ConnectTarget | null, chip: string): void;
 }
 
 const LARGE_TERMINAL_SCALE = 1.8;
+const NEW_CHIP = '+new';
 
 function structureKey(view: SchematicView): string {
   const nodes = view.nodes.map((node) => `${node.id}:${node.kind}:${node.inputs.length}/${node.outputs.length}`).join(',');
@@ -86,6 +90,7 @@ export class SchematicPanel {
   private palette: HTMLElement | null = null;
   private paletteChips: PaletteChip[] = [];
   private paletteFor = '';
+  private nextWidth = 1;
   private readonly layer: VisualLayer;
   private settable = new Map<string, PortInfo>();
   private portValues = new Map<string, string | undefined>();
@@ -285,6 +290,7 @@ export class SchematicPanel {
     const others = this.paletteChips.filter((candidate) => candidate.name !== chip);
     this.palette = createPalette(others, {
       onAdd: (item) => this.callbacks.onVisualAdd(item, chip),
+      onWidth: (width) => this.changeWidth(width, chip),
       onOpen: () => this.navigate(this.selectedPath ?? this.path),
       onUndo: () => this.callbacks.onVisualUndo(),
       onDelete: () => this.layer.deleteSelected(),
@@ -298,7 +304,21 @@ export class SchematicPanel {
     return this.rendered?.groups.get(this.layer.selection ?? '')?.dataset.path;
   }
 
+  private get selectedPort(): (PortTarget & { width: number }) | null {
+    const id = this.layer.selection ?? '';
+    const port = this.view?.ports.find((candidate) => `${candidate.dir}:${candidate.name}` === id);
+    return port ? { kind: port.dir === 'in' ? 'input' : 'output', name: port.name, width: port.width } : null;
+  }
+
+  private changeWidth(width: number, chip: string): void {
+    const port = this.selectedPort;
+    if (port) this.callbacks.onVisualWidth({ kind: port.kind, name: port.name }, width, chip);
+    else this.nextWidth = width;
+  }
+
   private syncSelection(): void {
+    const width = this.palette?.querySelector<HTMLSelectElement>('.palette-width');
+    if (width) showWidth(width, this.selectedPort?.width ?? this.nextWidth);
     this.palette?.querySelector('.palette-delete')?.classList.toggle('is-disabled', this.layer.selection === null);
     this.palette?.querySelector('.palette-open')?.classList.toggle('is-disabled', this.selectedPath === undefined);
   }
@@ -509,10 +529,22 @@ export class SchematicPanel {
   private chipPicker(current: boolean): HTMLElement {
     const names = this.chips.includes(this.topName) ? this.chips : [this.topName, ...this.chips];
     const select = el('select', { class: 'chip-select', attrs: { 'aria-label': 'Chip to simulate' } }, names.map((name) => el('option', { text: name, attrs: { value: name } })));
+    select.append(el('option', { text: '+ New chip…', attrs: { value: NEW_CHIP } }));
     select.value = this.topName;
-    select.addEventListener('change', () => this.callbacks.onPickChip(select.value));
+    const field = createNameField({
+      placeholder: 'Chip name',
+      submitLabel: 'Create chip',
+      onSubmit: (name) => this.callbacks.onNewChip(name),
+      onNaming: (naming) => picker.classList.toggle('is-naming', naming),
+    });
+    select.addEventListener('change', () => {
+      if (select.value !== NEW_CHIP) return this.callbacks.onPickChip(select.value);
+      select.value = this.topName;
+      field.start();
+    });
     const home = el('button', { class: 'chip-home', title: 'Back to the top of this chip', on: { click: () => this.navigate('') } }, [icon(ICONS.layers)]);
-    return el('div', { class: `crumb chip-picker is-root${current ? ' is-current' : ''}`, title: 'Pick the chip to simulate' }, [home, select, icon(ICONS.chevronDown, 'icon chip-caret')]);
+    const picker = el('div', { class: `crumb chip-picker is-root${current ? ' is-current' : ''}`, title: 'Pick the chip to simulate, or create a new one' }, [home, select, field.input, icon(ICONS.chevronDown, 'icon chip-caret')]);
+    return picker;
   }
 
   private crumb(label: string, path: string, current: boolean, root: boolean): HTMLElement {

@@ -403,8 +403,7 @@
   display: flex;
 }
 
-.palette-name {
-  display: none;
+.name-field {
   width: 110px;
   height: 26px;
   padding: 0 8px;
@@ -416,8 +415,8 @@
   border-radius: 6px;
 }
 
-.palette-new.is-naming .palette-name {
-  display: block;
+.palette-new:not(.is-naming) .name-field {
+  display: none;
 }
 
 .palette-new.is-naming .palette-button {
@@ -793,4 +792,10 @@
     bottom: 62px;
     max-width: calc(100% - 20px);
   }
+}
+
+.chip-picker:not(.is-naming) .name-field,
+.chip-picker.is-naming .chip-select,
+.chip-picker.is-naming .chip-caret {
+  display: none;
 }

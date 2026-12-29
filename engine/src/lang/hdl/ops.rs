@@ -38,7 +38,7 @@ pub fn lower_op(ctx: &mut Ctx, op: &OpPart, part: &Part, width: usize) -> Res<Ve
 fn gate(ctx: &mut Ctx, name: &str, part: &Part) -> Vec<Sig> {
     let inputs: Vec<Vec<Sig>> = part.inputs.iter().map(|conn| bits_of(&conn.bits)).collect();
     match name {
-        "not_" => return ctx.not_bits(&inputs[0]),
+        "not_" => return ctx.not_parts(&inputs[0]),
         "buf" => return ctx.binary(Gate::And, &inputs[0], &inputs[0]),
         "nand" if inputs.len() == 2 && inputs[0].len() == 1 => {
             let pins = vec![pin("a", 1, &inputs[0]), pin("b", 1, &inputs[1])];
@@ -59,7 +59,7 @@ fn gate(ctx: &mut Ctx, name: &str, part: &Part) -> Vec<Sig> {
         layer = layer
             .chunks(2)
             .map(|pair| match pair {
-                [first, second] => ctx.binary(kind, first, second),
+                [first, second] => ctx.binary_parts(kind, first, second),
                 _ => pair[0].clone(),
             })
             .collect();

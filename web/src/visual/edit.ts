@@ -56,21 +56,21 @@ function extendUnpacking(line: string, chip: string, hadOneOutput: boolean): str
   return `${match[1]}${match[2]}, ${OPEN}${line.slice(match[1].length + match[2].length)}`;
 }
 
-export function addInput(source: string, chip: string): EditResult {
+export function addInput(source: string, chip: string, width = 1): EditResult {
   const block = findBlock(source, chip);
   if (!block) return failure(`chip ${chip} not found`);
   const name = uniqueName(block, 'in');
-  const lines = editHeader(block, (inputs, outputs) => [[...inputs, name], outputs]);
+  const lines = editHeader(block, (inputs, outputs) => [[...inputs, portText(name, width)], outputs]);
   if (!lines) return failure('the chip header is too complex to edit visually');
   return withLines(updateCallers(lines, block.header, (line) => appendArgument(line, chip, `${name}=${OPEN}`)));
 }
 
-export function addOutput(source: string, chip: string): EditResult {
+export function addOutput(source: string, chip: string, width = 1): EditResult {
   const block = findBlock(source, chip);
   if (!block) return failure(`chip ${chip} not found`);
   const name = uniqueName(block, 'out');
   const hadOneOutput = headerPorts(block)?.outputs.length === 1;
-  const lines = editHeader(block, (inputs, outputs) => [inputs, [...outputs, name]]);
+  const lines = editHeader(block, (inputs, outputs) => [inputs, [...outputs, portText(name, width)]]);
   if (!lines) return failure('the chip header is too complex to edit visually');
   const callers = updateCallers(lines, block.header, (line) => extendUnpacking(line, chip, hadOneOutput));
   return withLines(insertAfterBody(block, callers, `${name} = ${OPEN}`));
@@ -83,19 +83,37 @@ export function addPart(source: string, chip: string, callee: string, argCount: 
   return withLines(insertAfterBody(block, block.lines, `${uniqueName(block, gateBase(gate))} = ${formatGate(gate)}`));
 }
 
-function blockName(typed: string): string {
+function portText(name: string, width: number): string {
+  return width === 1 ? name : `${name}[${width}]`;
+}
+
+export type PortTarget = { kind: 'input' | 'output'; name: string };
+
+export function setPortWidth(source: string, chip: string, port: PortTarget, width: number): EditResult {
+  const block = findBlock(source, chip);
+  if (!block) return failure(`chip ${chip} not found`);
+  const resized = (ports: string[]) => ports.map((text) => (text.replace(/\[.*$/, '').trim() === port.name ? portText(port.name, width) : text));
+  const lines = editHeader(block, (inputs, outputs) => (port.kind === 'input' ? [resized(inputs), outputs] : [inputs, resized(outputs)]));
+  return lines ? withLines(lines) : failure('the chip header is too complex to edit visually');
+}
+
+export function blockName(typed: string): string {
   const name = typed.trim();
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
-export function addBlock(source: string, chip: string, typed: string): EditResult {
+export function addChip(source: string, typed: string): EditResult {
   const name = blockName(typed);
   if (!/^[A-Z][A-Za-z0-9_]*$/.test(name)) return failure('a block name starts with a letter and has only letters, digits and _');
   const taken = chipNames(source).some((other) => other.toLowerCase() === name.toLowerCase());
   if (taken) return failure(`a block named ${name} already exists`);
-  const placed = addPart(source, chip, name, 1);
-  if (!placed.ok) return placed;
-  return { ok: true, source: `${placed.source.trimEnd()}\n\nchip ${name}(in1) -> out1:\n    out1 = ${OPEN}\n` };
+  const before = source.trim() === '' ? '' : `${source.trimEnd()}\n\n`;
+  return { ok: true, source: `${before}chip ${name}(in1) -> out1:\n    out1 = ${OPEN}\n` };
+}
+
+export function addBlock(source: string, chip: string, typed: string): EditResult {
+  const defined = addChip(source, typed);
+  return defined.ok ? addPart(defined.source, chip, blockName(typed), 1) : defined;
 }
 
 function keepAsBlock(block: ChipBlock, lines: string[], at: number, expr: string): string[] {

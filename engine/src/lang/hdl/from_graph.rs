@@ -13,14 +13,50 @@ pub fn from_graph(graph: &DesignGraph) -> Res<String> {
     taken.extend(BUILTINS.iter().map(|builtin| builtin.name.to_string()));
     taken.extend(OTHER_N2T_CHIPS.iter().map(|name| name.to_string()));
     let mut helpers = Helpers::new(taken);
-    let netlists = graph
+    let mut netlists = graph
         .chips
         .iter()
         .filter(|chip| !is_library_builtin(chip))
         .map(|chip| lower_chip(chip, &names, &mut helpers))
         .collect::<Res<Vec<Netlist>>>()?;
-    let texts: Vec<String> = helpers.chips.iter().chain(&netlists).map(render).collect();
+    let known = known_helpers(&helpers.chips, &netlists);
+    let chips = helpers
+        .chips
+        .iter()
+        .filter(|chip| !known.contains_key(&chip.name))
+        .cloned();
+    netlists = chips
+        .chain(netlists)
+        .map(|net| with_renamed_parts(net, &known))
+        .collect();
+    let texts: Vec<String> = netlists.iter().map(render).collect();
     Ok(texts.join("\n"))
+}
+
+fn body_text(net: &Netlist) -> String {
+    let text = render(net);
+    text.split_once('\n')
+        .map_or(String::new(), |(_, body)| body.to_string())
+}
+
+fn known_helpers(helpers: &[Netlist], chips: &[Netlist]) -> HashMap<String, String> {
+    let bodies: HashMap<String, &str> = chips.iter().map(|chip| (body_text(chip), chip.name.as_str())).collect();
+    helpers
+        .iter()
+        .filter_map(|helper| {
+            let same = bodies.get(&body_text(helper))?;
+            Some((helper.name.clone(), same.to_string()))
+        })
+        .collect()
+}
+
+fn with_renamed_parts(mut net: Netlist, names: &HashMap<String, String>) -> Netlist {
+    for part in &mut net.parts {
+        if let Some(name) = names.get(&part.chip) {
+            part.chip = name.clone();
+        }
+    }
+    net
 }
 
 fn is_library_builtin(chip: &ChipGraph) -> bool {

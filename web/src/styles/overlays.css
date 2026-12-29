@@ -601,10 +601,10 @@
 }
 
 .app-menu-list {
+  position: fixed;
   left: auto;
-  right: 0;
   min-width: 270px;
-  max-height: calc(100vh - var(--topbar-height) - 16px);
+  max-height: calc(100dvh - 72px);
   transform-origin: top right;
 }
 

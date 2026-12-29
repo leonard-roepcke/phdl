@@ -6,6 +6,8 @@ export const PANE_NAMES: readonly PaneName[] = ['code', 'schematic', 'waveform']
 
 export const ALL_VISIBLE: PaneVisibility = { code: true, schematic: true, waveform: true };
 
+export const START_PANES: PaneVisibility = { code: false, schematic: true, waveform: false };
+
 function anyVisible(visibility: PaneVisibility): boolean {
   return PANE_NAMES.some((pane) => visibility[pane]);
 }
@@ -20,8 +22,8 @@ export function withPaneToggled(visibility: PaneVisibility, pane: PaneName): Pan
 }
 
 export function parseVisibility(raw: unknown): PaneVisibility {
-  if (typeof raw !== 'object' || raw === null) return ALL_VISIBLE;
+  if (typeof raw !== 'object' || raw === null) return START_PANES;
   const record = raw as Record<string, unknown>;
   const parsed = Object.fromEntries(PANE_NAMES.map((pane) => [pane, record[pane] !== false])) as PaneVisibility;
-  return anyVisible(parsed) ? parsed : ALL_VISIBLE;
+  return anyVisible(parsed) ? parsed : START_PANES;
 }

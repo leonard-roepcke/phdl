@@ -11,6 +11,7 @@ description: Test a phdl change from the user's side in the real browser app (WA
    - `PRESET_STORAGE=<file.json>` fills localStorage with the JSON object's keys before the first load (e.g. an old `phdl.files.v1` index to test migration); `<TopChip>` `-` skips choosing a chip (for designs that don't compile); `NO_SHARE=1` opens the app without the `#code=` link so the saved projects load.
    - Language switch: `css:.lang-option[data-lang="hdl"]` (or `alt+l`); tabs: `css:.editor-tab[data-tab="test"]`; project files: `css:.file-trigger,css:.project-file[data-file="tst"]`.
    - Touch (set `TOUCH=1`): `tap:<selector>`, `touchdrag:<selector>=><selector>` (or `=>+dx:dy`), `pinch:<factor>`. On-screen keys: `tap:.touch-key[aria-label="a"]`, `"Create block"`, `"5"`, `"Set value"`. A physical key press (`ctrl+`/`alt+`) must hide them.
+   - Start view: only the schematic with visual editing on; code, waveform, top bar and gate count bar are hidden, and designs with registers run by themselves at full speed. For Step, Run or project controls open the top bar first (manual mode): `css:.app-menu-trigger,css:[data-entry="topbar"],css:.app-menu-trigger`; for the editor use `alt+1`.
    - `VIEWPORT=1280x720` sets the window size (default 1600x1000); laptop sizes are 1280x720 and 1366x768.
    - It prints every terminal value (`in:x=…`, `out:y=…`) at the start and after each click.
 5. Check that the printed values are what a user expects, then Read the screenshot and look for visual problems (truncation, overlap, error banners).

@@ -6,6 +6,8 @@ const GITHUB_URL = 'https://github.com/leonard-roepcke/phdl';
 
 export interface MenuActions {
   togglePane(pane: PaneName): void;
+  toggleTopbar(): void;
+  toggleStatusbar(): void;
   toggleLargeTerminals(): void;
   benchmark(): void;
   toggleVim(): void;
@@ -24,6 +26,8 @@ function viewSection(actions: MenuActions): MenuSection {
       { kind: 'toggle', id: paneEntryId('code'), label: 'Code', markup: ICONS.code, keys: ['Alt', '1'], toggle: () => actions.togglePane('code') },
       { kind: 'toggle', id: paneEntryId('schematic'), label: 'Schematic', markup: ICONS.chip, keys: ['Alt', '2'], toggle: () => actions.togglePane('schematic') },
       { kind: 'toggle', id: paneEntryId('waveform'), label: 'Waveform', markup: ICONS.wave, keys: ['Alt', '3'], toggle: () => actions.togglePane('waveform') },
+      { kind: 'toggle', id: 'topbar', label: 'Top bar & manual run', markup: ICONS.play, title: 'Projects, saving, light / dark and the run controls. While it is hidden, the simulation runs by itself at full speed', toggle: actions.toggleTopbar },
+      { kind: 'toggle', id: 'statusbar', label: 'Gate count bar', markup: ICONS.gauge, title: 'Gates, registers and depth of the design', toggle: actions.toggleStatusbar },
       { kind: 'toggle', id: 'large-terminals', label: 'Large inputs & outputs', markup: ICONS.io, toggle: actions.toggleLargeTerminals },
     ],
   };

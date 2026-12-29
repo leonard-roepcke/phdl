@@ -10,14 +10,20 @@ export interface ShellParts {
   schematic: HTMLElement;
   waveform: HTMLElement;
   statusbar: HTMLElement;
+  menu: HTMLElement;
   onHidePane(pane: PaneName): void;
+}
+
+export interface Bars {
+  topbar: boolean;
+  statusbar: boolean;
 }
 
 export interface Shell {
   root: HTMLElement;
   editorHost: HTMLElement;
   editorPane: HTMLElement;
-  setPanes(visibility: PaneVisibility): void;
+  arrange(visibility: PaneVisibility, bars: Bars): void;
 }
 
 const DEFAULTS = {
@@ -49,13 +55,19 @@ function collapseButton(pane: PaneName, onHide: (pane: PaneName) => void): HTMLE
   }, [icon(ICONS.collapse)]);
 }
 
-function addCollapseButtons(parts: ShellParts): void {
-  const slots: Record<PaneName, Element> = {
+function paneSlots(parts: ShellParts): Record<PaneName, Element> {
+  return {
     code: parts.editorHead.querySelector('.panel-actions') ?? parts.editorHead,
     schematic: parts.schematic.querySelector('.schematic-top') ?? parts.schematic,
     waveform: parts.waveform.querySelector('.panel-actions') ?? parts.waveform,
   };
-  for (const pane of PANE_NAMES) slots[pane].append(collapseButton(pane, parts.onHidePane));
+}
+
+function placeMenu(parts: ShellParts, slots: Record<PaneName, Element>, visibility: PaneVisibility, bars: Bars): void {
+  const themeToggle = parts.topbar.querySelector('.mn-theme-toggle');
+  if (bars.topbar && themeToggle) return themeToggle.before(parts.menu);
+  const order: PaneName[] = ['schematic', 'code', 'waveform'];
+  slots[order.find((pane) => visibility[pane]) ?? 'schematic'].append(parts.menu);
 }
 
 function applyPanes(workspace: HTMLElement, visibility: PaneVisibility): void {
@@ -79,8 +91,16 @@ export function createShell(parts: ShellParts): Shell {
   editorResizerStacked.classList.add('editor-resizer-stacked');
   const waveResizer = createResizer({ axis: 'y', min: 120, max: () => window.innerHeight * 0.6, initial: layout.wave, invert: true, onResize: persistingSetter(root, 'wave', '--wave-height', layout) });
   waveResizer.classList.add('wave-resizer');
-  addCollapseButtons(parts);
+  const slots = paneSlots(parts);
+  for (const pane of PANE_NAMES) slots[pane].append(collapseButton(pane, parts.onHidePane));
   right.append(parts.schematic, waveResizer, parts.waveform);
   workspace.append(editorPane, editorResizer, editorResizerStacked, right);
-  return { root, editorHost, editorPane, setPanes: (visibility) => applyPanes(workspace, visibility) };
+  return { root, editorHost, editorPane, arrange };
+
+  function arrange(visibility: PaneVisibility, bars: Bars): void {
+    applyPanes(workspace, visibility);
+    root.classList.toggle('hide-topbar', !bars.topbar);
+    root.classList.toggle('hide-statusbar', !bars.statusbar);
+    placeMenu(parts, slots, visibility, bars);
+  }
 }

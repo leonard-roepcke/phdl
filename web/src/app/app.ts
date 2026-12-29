@@ -10,9 +10,9 @@ import { createModal, helpContent, type Modal } from '../ui/modal';
 import { createWelcome } from '../ui/welcome';
 import { toast } from '../ui/toast';
 import { DEFAULT_SPEED_INDEX, SPEED_STEPS, formatCount, formatHz, speedLabel } from '../ui/speed';
-import { createShell, type Shell } from './shell';
+import { createShell, type Bars, type Shell } from './shell';
 import { DEFAULT_EXAMPLE, EXAMPLES, type Example } from './examples';
-import { hasSeenWelcome, loadLargeTerminals, loadPanes, loadVim, loadVisual, markWelcomeSeen, saveLargeTerminals, savePanes, saveVim, saveVisual } from './storage';
+import { hasSeenWelcome, loadLargeTerminals, loadPanes, loadStatusbar, loadTopbar, loadVim, loadVisual, markWelcomeSeen, saveLargeTerminals, savePanes, saveStatusbar, saveTopbar, saveVim, saveVisual } from './storage';
 import { createAppMenu, type AppMenu } from '../ui/app-menu';
 import { menuSections, paneEntryId } from './menu-sections';
 import { PANE_NAMES, withPaneToggled, type PaneName, type PaneVisibility } from './pane-visibility';
@@ -70,6 +70,8 @@ export class App {
   private visualEnabled = loadVisual();
   private largeTerminals = loadLargeTerminals();
   private panes: PaneVisibility = loadPanes();
+  private bars: Bars = { topbar: loadTopbar(), statusbar: loadStatusbar() };
+  private compiledOk = false;
   private benchBusy = false;
   private readonly menu: AppMenu;
   private compiledSource = '';
@@ -83,6 +85,8 @@ export class App {
     }, DEFAULT_EXAMPLE.source);
     this.menu = createAppMenu(menuSections({
       togglePane: (pane) => this.togglePane(pane),
+      toggleTopbar: () => this.setManual(!this.manual),
+      toggleStatusbar: () => this.setBars({ ...this.bars, statusbar: !this.bars.statusbar }),
       toggleLargeTerminals: () => this.setLargeTerminals(!this.largeTerminals),
       benchmark: () => void this.benchmark(),
       toggleVim: () => this.setVim(!this.vimEnabled),
@@ -91,7 +95,7 @@ export class App {
       learn: () => this.docs.toggle(),
       help: () => this.help.open(),
     }));
-    this.topbar = createTopbar(this.files.menu.root, this.menu.root, {
+    this.topbar = createTopbar(this.files.menu.root, {
       onStep: () => this.step(1),
       onToggleRun: () => this.toggleRun(),
       onReset: () => void this.reset(),
@@ -119,13 +123,14 @@ export class App {
       onOpenExample: (example) => this.loadExample(example),
     }, EXAMPLES);
     this.help = createModal('help-card', helpContent(() => this.help.close()));
-    this.welcome = createWelcome(() => { markWelcomeSeen(); this.editor.focus(); }, () => this.docs.open());
+    this.welcome = createWelcome(() => { markWelcomeSeen(); (this.panes.code ? this.editor : this.schematic).focus(); }, () => this.docs.open());
     this.shell = createShell({
       editorHead: this.tabs.root,
       topbar: this.topbar.root,
       schematic: this.schematic.root,
       waveform: this.waveform.root,
       statusbar: this.statusbar.root,
+      menu: this.menu.root,
       onHidePane: (pane) => this.togglePane(pane),
     });
     mount.append(this.shell.root, this.docs.root, this.help.root, this.welcome.root, this.files.browser.modal.root);
@@ -153,6 +158,7 @@ export class App {
     this.setVisual(this.visualEnabled);
     this.setLargeTerminals(this.largeTerminals);
     this.setPanes(this.panes);
+    this.setBars(this.bars);
     bindPaneNavigation([
       { root: this.shell.editorPane, focus: () => this.editor.focus() },
       { root: this.schematic.root, focus: () => this.schematic.focus() },
@@ -286,12 +292,13 @@ export class App {
     if (seq !== this.compileSeq) return;
     this.applyCompile(result);
     if (result.ok) await this.ensureValidPath();
-    if (result.ok && wasRunning) engine.run(this.speed);
+    if (result.ok && this.manual && wasRunning) engine.run(this.speed);
     else this.setRunning(false);
+    this.autoRun();
   }
 
   private async runTests(engine: Engine, seq: number): Promise<void> {
-    if (this.running) this.toggleRun();
+    this.pause();
     this.compiledSource = this.editor.getSource();
     const lang = this.files.lang;
     const suite = parseSuite(lang, this.files.project.files);
@@ -367,6 +374,7 @@ export class App {
   }
 
   private applyCompile(result: CompileResult): void {
+    this.compiledOk = result.ok;
     if (!result.ok) {
       const warnings = result.warnings ?? [];
       this.editor.showMessages(result.errors, warnings);
@@ -413,25 +421,61 @@ export class App {
   private showRate(hz: number): void {
     if (!this.running) this.topbar.setHz('—', false);
     else if (hz > 0) this.topbar.setHz(formatHz(hz), true);
-    else this.topbar.setHz(speedLabel(this.speed), false);
+    else this.topbar.setHz(speedLabel(this.manual ? this.speed : 'max'), false);
   }
 
   private step(count: number): void {
     if (!this.engine || !this.design) return;
-    if (this.running) this.toggleRun();
+    this.setManual(true);
+    this.pause();
     void this.engine.step(count);
   }
 
   private toggleRun(): void {
     if (!this.engine || !this.design) return;
+    this.setManual(true);
     if (this.running) this.engine.pause();
     else this.engine.run(this.speed);
     this.setRunning(!this.running);
   }
 
+  private get manual(): boolean {
+    return this.bars.topbar;
+  }
+
+  private pause(): void {
+    if (!this.running) return;
+    this.engine?.pause();
+    this.setRunning(false);
+  }
+
+  private autoRun(): void {
+    const { engine, design } = this;
+    if (this.manual || !engine || !design || !this.compiledOk || this.files.tab !== 'design') return;
+    if (design.stats.regs + (design.stats.mem_bits ?? 0) === 0) return;
+    engine.run('max');
+    this.setRunning(true);
+  }
+
+  private setManual(manual: boolean): void {
+    if (manual === this.manual) return;
+    this.pause();
+    this.setBars({ ...this.bars, topbar: manual });
+    this.autoRun();
+  }
+
+  private setBars(bars: Bars): void {
+    this.bars = bars;
+    saveTopbar(bars.topbar);
+    saveStatusbar(bars.statusbar);
+    this.shell.arrange(this.panes, bars);
+    this.menu.setChecked('topbar', bars.topbar);
+    this.menu.setChecked('statusbar', bars.statusbar);
+  }
+
   private setSpeed(speed: RunSpeed): void {
     this.speed = speed;
-    if (this.running) this.engine?.run(speed);
+    if (this.running && this.manual) this.engine?.run(speed);
   }
 
   private togglePane(pane: PaneName): void {
@@ -443,7 +487,7 @@ export class App {
   private setPanes(visibility: PaneVisibility): void {
     this.panes = visibility;
     savePanes(visibility);
-    this.shell.setPanes(visibility);
+    this.shell.arrange(visibility, this.bars);
     for (const pane of PANE_NAMES) this.menu.setChecked(paneEntryId(pane), visibility[pane]);
   }
 
@@ -456,7 +500,7 @@ export class App {
 
   private async reset(): Promise<void> {
     if (!this.engine || !this.design) return;
-    if (this.running) this.toggleRun();
+    if (this.manual) this.pause();
     this.waveform.clear();
     await this.engine.reset();
     toast('Simulation reset', 'info');
@@ -464,6 +508,7 @@ export class App {
 
   private loadDocument(opened: Opened): void {
     this.compiledSource = '';
+    if (opened.tab !== 'design' && !this.panes.code) this.setPanes({ ...this.panes, code: true });
     this.editor.loadDocument(opened.text, MODE_OF[opened.key]);
     this.syncTabs();
     this.schematic.navigate('');
@@ -629,11 +674,12 @@ export class App {
 
   private async benchmark(): Promise<void> {
     if (!this.engine || !this.design || this.benchBusy) return;
-    if (this.running) this.toggleRun();
+    this.pause();
     this.setBenchBusy(true);
     const cycles = Math.max(1000, Math.round(2_000_000 / Math.max(1, this.design.stats.gates)) * 50);
     const result = await this.engine.bench(cycles);
     this.setBenchBusy(false);
+    this.autoRun();
     const seconds = Math.max(result.ms, 0.01) / 1000;
     toast(`${formatHz(result.cycles / seconds)} · ${formatCount(Math.round(result.gate_evals / seconds))} gate evals/s`, 'success', `${formatCount(result.cycles)} cycles in ${result.ms.toFixed(1)} ms`);
   }

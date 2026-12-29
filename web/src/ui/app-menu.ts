@@ -103,7 +103,13 @@ export function createAppMenu(sections: MenuSection[]): AppMenu {
   const root = el('div', { class: 'app-menu' });
   const trigger = el('button', { class: 'icon-button app-menu-trigger', title: 'Menu', attrs: { 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': 'Menu' } }, [icon(ICONS.menu)]);
   const menu = el('div', { class: 'menu app-menu-list', attrs: { role: 'menu', 'aria-label': 'Menu' } });
+  const placeList = () => {
+    const box = trigger.getBoundingClientRect();
+    menu.style.top = `${Math.round(box.bottom + 6)}px`;
+    menu.style.right = `${Math.round(Math.max(8, window.innerWidth - box.right))}px`;
+  };
   const setOpen = (open: boolean) => {
+    if (open) placeList();
     root.classList.toggle('is-open', open);
     trigger.setAttribute('aria-expanded', String(open));
   };
@@ -122,6 +128,7 @@ export function createAppMenu(sections: MenuSection[]): AppMenu {
   });
   trigger.addEventListener('click', () => (root.classList.contains('is-open') ? close() : open()));
   root.addEventListener('keydown', (event) => onMenuKey(event, { menu, isOpen: () => root.classList.contains('is-open'), open, close }));
+  window.addEventListener('resize', placeList);
   document.addEventListener('pointerdown', (event) => {
     if (!root.contains(event.target as Node)) setOpen(false);
   });

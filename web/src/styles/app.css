@@ -713,3 +713,42 @@ body.is-resizing-y * {
 .schematic-top > .pane-collapse:hover {
   background: var(--surface-3);
 }
+
+.topbar {
+  grid-row: 1;
+}
+
+.workspace {
+  grid-row: 2;
+}
+
+.statusbar {
+  grid-row: 3;
+}
+
+.app.hide-topbar {
+  --topbar-height: 0px;
+}
+
+.app.hide-statusbar {
+  --statusbar-height: 0px;
+}
+
+.app.hide-topbar > .topbar,
+.app.hide-statusbar > .statusbar,
+.workspace.hide-code.hide-waveform .pane-collapse-schematic {
+  display: none;
+}
+
+.schematic-top > .app-menu {
+  pointer-events: auto;
+}
+
+.schematic-top > .app-menu .app-menu-trigger {
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-1);
+  box-shadow: var(--shadow-sm);
+}

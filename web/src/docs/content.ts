@@ -98,6 +98,7 @@ export const DOC_SECTIONS: DocSection[] = [
     lead: 'Zero-delay, two-valued logic compiled to a levelized netlist in WebAssembly.',
     blocks: [
       { type: 'text', html: 'One <b>cycle</b> samples every register, raises the clock, applies writes, settles, then lowers the clock and settles again. Combinational loops do not exist: every feedback path goes through <code>reg()</code>, so each settle is a single pass.' },
+      { type: 'text', html: 'The simulation runs by itself at full speed. Turn on <b>Top bar &amp; manual run</b> in the menu, or press <kbd>Space</kbd> to step, to control it yourself.' },
       { type: 'text', html: 'The waveform records every top-level port and named signal after each cycle and each input change, up to 10,000 samples.' },
     ],
   },
@@ -176,7 +177,7 @@ export const DOC_SECTIONS: DocSection[] = [
   {
     id: 'visual',
     title: 'Visual editing',
-    lead: 'Turn on Visual in the menu to build circuits in the schematic; the code is written for you.',
+    lead: 'Build circuits in the schematic; the code is written for you.',
     blocks: [
       { type: 'table', rows: [
         ['+ Input · + Output', 'add a port to the chip shown in the schematic, with the number of bits chosen next to them'],

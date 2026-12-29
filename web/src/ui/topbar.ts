@@ -39,7 +39,7 @@ function speedControl(callbacks: TopbarCallbacks): HTMLElement {
   return el('div', { class: 'speed' }, [icon(ICONS.gauge), slider, value]);
 }
 
-export function createTopbar(fileSlot: HTMLElement, menuSlot: HTMLElement, callbacks: TopbarCallbacks): Topbar {
+export function createTopbar(fileSlot: HTMLElement, callbacks: TopbarCallbacks): Topbar {
   const statusDot = el('span', { class: 'status-dot' });
   const statusText = el('span', { class: 'status-text', text: 'Starting…' });
   const status = el('div', { class: 'status-pill is-busy' }, [statusDot, statusText]);
@@ -69,7 +69,6 @@ export function createTopbar(fileSlot: HTMLElement, menuSlot: HTMLElement, callb
     transport,
     el('div', { class: 'topbar-right' }, [
       engineBadge,
-      menuSlot,
       el('label', {
         class: 'mn-theme-toggle',
         title: 'Light / dark',

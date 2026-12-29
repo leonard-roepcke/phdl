@@ -181,6 +181,7 @@ export const DOC_SECTIONS: DocSection[] = [
       { type: 'table', rows: [
         ['+ Input · + Output', 'add a port to the chip shown in the schematic'],
         ['AND … NOT · + Chip', 'add a gate or an instance of another chip'],
+        ['+ New block', 'name your own block; it is placed here, double-click it to build what is inside'],
         ['drag output → input', 'connect them; the target port glows when you are close enough'],
         ['click · Delete', 'select a block and remove it'],
         ['drag a wire\'s end', 'move it to another input, or drop it in empty space to remove it'],

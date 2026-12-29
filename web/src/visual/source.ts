@@ -38,6 +38,10 @@ export function headerLines(lines: string[]): number[] {
   return lines.flatMap((line, i) => (/^\s*chip\s+\w+/.test(line) ? [i] : []));
 }
 
+export function chipNames(source: string): string[] {
+  return [...source.matchAll(/^\s*chip\s+(\w+)/gm)].map((match) => match[1]);
+}
+
 export function namesIn(block: ChipBlock): Set<string> {
   const text = block.lines.slice(block.header, block.last + 1).join('\n');
   return new Set(text.match(/[A-Za-z_]\w*/g) ?? []);

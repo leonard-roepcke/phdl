@@ -1,6 +1,7 @@
 import {
   assignmentLine,
   blockAt,
+  chipNames,
   editHeader,
   failure,
   findBlock,
@@ -17,10 +18,10 @@ import {
   withLines,
   type ChipBlock,
   type EditResult,
-} from './source';
-import { OPEN, formatGate, gateBase, parseGate } from './expr';
+} from './source.ts';
+import { OPEN, formatGate, gateBase, parseGate } from './expr.ts';
 
-export type { EditResult } from './source';
+export type { EditResult } from './source.ts';
 
 export type ConnectTarget = { kind: 'output'; name: string } | { kind: 'arg'; name: string; index: number };
 
@@ -80,6 +81,21 @@ export function addPart(source: string, chip: string, callee: string, argCount: 
   if (!block) return failure(`chip ${chip} not found`);
   const gate = { callee, args: Array.from({ length: Math.max(1, argCount) }, () => OPEN) };
   return withLines(insertAfterBody(block, block.lines, `${uniqueName(block, gateBase(gate))} = ${formatGate(gate)}`));
+}
+
+function blockName(typed: string): string {
+  const name = typed.trim();
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+export function addBlock(source: string, chip: string, typed: string): EditResult {
+  const name = blockName(typed);
+  if (!/^[A-Z][A-Za-z0-9_]*$/.test(name)) return failure('a block name starts with a letter and has only letters, digits and _');
+  const taken = chipNames(source).some((other) => other.toLowerCase() === name.toLowerCase());
+  if (taken) return failure(`a block named ${name} already exists`);
+  const placed = addPart(source, chip, name, 1);
+  if (!placed.ok) return placed;
+  return { ok: true, source: `${placed.source.trimEnd()}\n\nchip ${name}(in1) -> out1:\n    out1 = ${OPEN}\n` };
 }
 
 function keepAsBlock(block: ChipBlock, lines: string[], at: number, expr: string): string[] {

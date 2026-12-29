@@ -381,6 +381,31 @@
   background: var(--bg-1);
 }
 
+.palette-new {
+  display: flex;
+}
+
+.palette-name {
+  display: none;
+  width: 110px;
+  height: 26px;
+  padding: 0 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-0);
+  background: var(--bg-1);
+  border: 1px solid var(--border-focus);
+  border-radius: 6px;
+}
+
+.palette-new.is-naming .palette-name {
+  display: block;
+}
+
+.palette-new.is-naming .palette-button {
+  display: none;
+}
+
 .palette-divider {
   width: 1px;
   height: 16px;

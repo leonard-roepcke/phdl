@@ -16,7 +16,7 @@ import { hasSeenWelcome, loadLargeTerminals, loadPanes, loadVim, loadVisual, mar
 import { createAppMenu, type AppMenu } from '../ui/app-menu';
 import { menuSections, paneEntryId } from './menu-sections';
 import { PANE_NAMES, withPaneToggled, type PaneName, type PaneVisibility } from './pane-visibility';
-import { addInput, addOutput, addPart, connect, disconnect, moveConnection, type ConnectTarget, type EditResult } from '../visual/edit';
+import { addBlock, addInput, addOutput, addPart, connect, disconnect, moveConnection, type ConnectTarget, type EditResult } from '../visual/edit';
 import { remove, type RemoveTarget } from '../visual/remove';
 import type { PaletteItem } from '../visual/palette';
 import { ProjectController, type SharedDesign } from '../files/controller';
@@ -502,6 +502,7 @@ export class App {
   private onVisualAdd(item: PaletteItem, chip: string): void {
     if (item.kind === 'input') this.applyVisualEdit(chip, (source) => addInput(source, chip));
     else if (item.kind === 'output') this.applyVisualEdit(chip, (source) => addOutput(source, chip));
+    else if (item.kind === 'block') this.applyVisualEdit(chip, (source) => addBlock(source, chip, item.name));
     else this.applyVisualEdit(chip, (source) => addPart(source, chip, item.callee, item.args));
   }
 

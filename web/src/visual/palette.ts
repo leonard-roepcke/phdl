@@ -2,7 +2,7 @@ import { el, icon } from '../util/dom';
 import { ICONS } from '../ui/icons';
 import { GATE_CALLEES } from './edit';
 
-export type PaletteItem = { kind: 'input' } | { kind: 'output' } | { kind: 'part'; callee: string; args: number };
+export type PaletteItem = { kind: 'input' } | { kind: 'output' } | { kind: 'part'; callee: string; args: number } | { kind: 'block'; name: string };
 
 export interface PaletteChip {
   name: string;
@@ -22,6 +22,28 @@ function chipPicker(chips: PaletteChip[], onAdd: (item: PaletteItem) => void): H
   return select;
 }
 
+function blockCreator(onAdd: (item: PaletteItem) => void): HTMLElement {
+  const input = el('input', { class: 'palette-name', attrs: { type: 'text', placeholder: 'Block name', 'aria-label': 'Name of the new block', spellcheck: 'false', autocomplete: 'off' } });
+  const button = el('button', { class: 'palette-button', title: 'Create your own block and place it here; double-click it to build what is inside' }, ['+ New block']);
+  const root = el('div', { class: 'palette-new' }, [button, input]);
+  const setNaming = (naming: boolean) => {
+    root.classList.toggle('is-naming', naming);
+    input.value = '';
+    if (naming) input.focus();
+  };
+  button.addEventListener('click', () => setNaming(true));
+  input.addEventListener('blur', () => setNaming(false));
+  input.addEventListener('keydown', (event) => {
+    event.stopPropagation();
+    if (event.key === 'Escape') setNaming(false);
+    if (event.key !== 'Enter' || input.value.trim() === '') return;
+    const name = input.value;
+    setNaming(false);
+    onAdd({ kind: 'block', name });
+  });
+  return root;
+}
+
 export function createPalette(chips: PaletteChip[], onAdd: (item: PaletteItem) => void, onDelete: () => void): HTMLElement {
   const button = (label: string, title: string, item: PaletteItem, className = '') =>
     el('button', { class: `palette-button ${className}`, title, on: { click: () => onAdd(item) } }, [label]);
@@ -33,6 +55,7 @@ export function createPalette(chips: PaletteChip[], onAdd: (item: PaletteItem) =
     el('div', { class: 'palette-divider' }),
     ...gates,
     el('div', { class: 'palette-divider' }),
+    blockCreator(onAdd),
     chipPicker(chips, onAdd),
     el('div', { class: 'palette-divider' }),
     el('button', { class: 'palette-button palette-delete is-disabled', title: 'Delete the selected block (Delete key)', on: { click: onDelete } }, [icon(ICONS.trash)]),

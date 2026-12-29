@@ -1,4 +1,4 @@
-import { closingParen, splitArgs } from './source';
+import { closingParen, splitArgs } from './source.ts';
 
 export const OPEN = '_';
 
